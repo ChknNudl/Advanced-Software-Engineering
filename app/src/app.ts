@@ -13,6 +13,16 @@ import { createStore } from './store.js';
 import { renderMarkdown } from './markdown.js';
 
 const derive = promisify(scrypt);
+async function passwordHash(password: string) {
+  const salt = randomBytes(16).toString('hex');
+  const hash = (await derive(password, salt, 64)) as Buffer;
+  return salt + ':' + hash.toString('hex');
+}
+async function matches(password: string, stored: string) {
+  const [salt, expected] = stored.split(':');
+  const actual = (await derive(password, salt, 64)) as Buffer;
+  return timingSafeEqual(actual, Buffer.from(expected, 'hex'));
+}
 export function createApplication(
   database: string,
   origin: string,
@@ -55,12 +65,81 @@ export function createApplication(
     legacyHeaders: false,
     message: { error: 'Too many attempts. Try again in 15 minutes.' },
   });
+  function issueCode(id: number) {
+    const code = randomBytes(16).toString('hex');
+    store.db
+      .prepare(
+        'INSERT OR REPLACE INTO recovery_codes(user_id,code_hash) VALUES (?,?)',
+      )
+      .run(id, digest(code));
+    return code;
+  }
+  app.post('/api/reset-password', authLimit, async (req, res) => {
+    const { email, code, password } = req.body ?? {};
+    if (
+      typeof password !== 'string' ||
+      password.length < 12 ||
+      password.length > 128
+    ) {
+      res
+        .status(400)
+        .json({ error: 'Choose a password of 12–128 characters.' });
+      return;
+    }
+    const user =
+      typeof email === 'string'
+        ? store.user(email.trim().toLowerCase())
+        : undefined;
+    const key = typeof code === 'string' ? code.trim().toLowerCase() : '';
+    const invalid = () =>
+      res.status(400).json({ error: 'Check your email and recovery code.' });
+    if (!user || !/^[a-f0-9]{32}$/.test(key)) {
+      invalid();
+      return;
+    }
+    const hash = digest(key);
+    if (
+      !store.db
+        .prepare('SELECT 1 FROM recovery_codes WHERE user_id=? AND code_hash=?')
+        .get(user.id, hash)
+    ) {
+      invalid();
+      return;
+    }
+    const replacement = await passwordHash(password);
+    store.db.exec('BEGIN IMMEDIATE');
+    let sessions;
+    try {
+      if (
+        !store.db
+          .prepare('DELETE FROM recovery_codes WHERE user_id=? AND code_hash=?')
+          .run(user.id, hash).changes
+      ) {
+        store.db.exec('ROLLBACK');
+        invalid();
+        return;
+      }
+      store.db
+        .prepare('UPDATE users SET password=? WHERE id=?')
+        .run(replacement, user.id);
+      sessions = store.db
+        .prepare('SELECT token FROM sessions WHERE user_id=?')
+        .all(user.id);
+      store.db.prepare('DELETE FROM sessions WHERE user_id=?').run(user.id);
+      store.db.exec('COMMIT');
+    } catch (error) {
+      store.db.exec('ROLLBACK');
+      throw error;
+    }
+    for (const session of sessions) presence.revoke(String(session.token));
+    res.json({ ok: true });
+  });
   app.post(['/api/signup', '/api/login'], authLimit, async (req, res, next) => {
     try {
       const { email, password, name } = req.body ?? {};
       if (
         typeof email !== 'string' ||
-        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) ||
         email.length > 254 ||
         typeof password !== 'string' ||
         password.length < 12 ||
@@ -73,6 +152,7 @@ export function createApplication(
       }
       const normalized = email.trim().toLowerCase();
       let user = store.user(normalized);
+      let recoveryCode: string | undefined;
       if (req.path === '/api/signup') {
         if (typeof name !== 'string' || !name.trim() || name.length > 60) {
           res.status(400).json({ error: 'Name must be 1–60 characters.' });
@@ -84,8 +164,7 @@ export function createApplication(
             .json({ error: 'Unable to create this account. Try signing in.' });
           return;
         }
-        const salt = randomBytes(16).toString('hex');
-        const hash = (await derive(password, salt, 64)) as Buffer;
+        const hash = await passwordHash(password);
         // Concurrent signups may race after the async hash; the database UNIQUE constraint remains authoritative.
         if (store.user(normalized)) {
           res
@@ -93,32 +172,37 @@ export function createApplication(
             .json({ error: 'Unable to create this account. Try signing in.' });
           return;
         }
-        store.addUser(
-          normalized,
-          name.trim(),
-          `${salt}:${hash.toString('hex')}`,
-        );
+        store.addUser(normalized, name.trim(), hash);
         user = store.user(normalized)!;
+        recoveryCode = issueCode(user.id);
       } else {
-        const [salt, expected] = (
-          user?.password ?? `${'0'.repeat(32)}:${'0'.repeat(128)}`
-        ).split(':');
-        const actual = (await derive(password, salt, 64)) as Buffer;
-        if (!user || !timingSafeEqual(actual, Buffer.from(expected, 'hex'))) {
+        const stored = user?.password ?? `${'0'.repeat(32)}:${'0'.repeat(128)}`;
+        if (
+          !(await matches(password, stored)) ||
+          !user ||
+          store.user(normalized)?.password !== stored
+        ) {
           res.status(401).json({ error: 'Email or password is incorrect.' });
           return;
         }
       }
       const token = randomBytes(32).toString('hex');
-      store.addSession(digest(token), user.id);
+      const remembered = req.body.remember === true;
+      const lifetime = (remembered ? 30 : 1) * 86400000;
+      store.addSession(digest(token), user.id, lifetime);
       res.cookie('session', token, {
         httpOnly: true,
         sameSite: 'strict',
         secure: origin.startsWith('https:'),
-        maxAge: 86400000,
+        ...(remembered ? { maxAge: lifetime } : {}),
         path: '/',
       });
-      res.json({ id: user.id, name: user.name, email: user.email });
+      res.json({
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        recoveryCode,
+      });
     } catch (error) {
       next(error);
     }
@@ -132,6 +216,21 @@ export function createApplication(
     }
     res.locals.user = user;
     next();
+  });
+  app.post('/api/recovery-code', authLimit, async (req, res) => {
+    const user = res.locals.user;
+    const password = req.body?.password;
+    if (
+      typeof password !== 'string' ||
+      password.length > 128 ||
+      !(await matches(password, user.password)) ||
+      !store.session(digest(tokenFrom(req.headers.cookie))) ||
+      store.user(user.email)?.password !== user.password
+    ) {
+      res.status(403).json({ error: 'Enter your current password.' });
+      return;
+    }
+    res.json({ recoveryCode: issueCode(user.id) });
   });
   app.get('/api/me', (_req, res) => {
     const { id, name, email } = res.locals.user;

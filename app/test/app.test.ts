@@ -1474,3 +1474,77 @@ test('AI adapter requires owner consent and version, bounds output, and never al
     await f.cleanup();
   }
 });
+
+test('remembered login and single-use password recovery preserve the account and invalidate sessions', async () => {
+  const f = await fixture();
+  try {
+    const email = 'retry@example.test',
+      password = 'first password 123',
+      replacement = 'next password 123';
+    const signup = await f.request('/signup', 'POST', {
+      email: '  RETRY@example.test ',
+      password,
+      name: 'Recovery User',
+    });
+    assert.equal(signup.status, 200);
+    const initialCookie = signup.headers.get('set-cookie')!;
+    assert.doesNotMatch(initialCookie, /Max-Age|Expires/i);
+    const initial = await signup.json();
+    assert.match(initial.recoveryCode, /^[0-9a-f]{32}$/);
+    const login = await f.request('/login', 'POST', {
+      email,
+      password,
+      remember: true,
+    });
+    const cookie = login.headers.get('set-cookie')!;
+    assert.match(cookie, /Max-Age=2592000/);
+    assert.equal(
+      (
+        await f.request(
+          '/recovery-code',
+          'POST',
+          { password: 'invalid' },
+          cookie.split(';')[0],
+        )
+      ).status,
+      403,
+    );
+    const rotated = await f.request(
+      '/recovery-code',
+      'POST',
+      { password },
+      cookie.split(';')[0],
+    );
+    const code = (await rotated.json()).recoveryCode;
+    const reset = (key: string) =>
+      f.request('/reset-password', 'POST', {
+        email,
+        code: key,
+        password: replacement,
+      });
+    assert.equal((await reset(initial.recoveryCode)).status, 400);
+    assert.deepEqual(
+      (await Promise.all([reset(code), reset(code)]))
+        .map((r) => r.status)
+        .sort(),
+      [200, 400],
+    );
+    for (const value of [cookie, initialCookie])
+      assert.equal(
+        (await f.request('/me', 'GET', undefined, value.split(';')[0])).status,
+        401,
+      );
+    assert.equal(
+      (await f.request('/login', 'POST', { email, password })).status,
+      401,
+    );
+    const after = await f.request('/login', 'POST', {
+      email,
+      password: replacement,
+    });
+    assert.equal(after.status, 200);
+    assert.equal((await after.json()).id, initial.id);
+  } finally {
+    await f.cleanup();
+  }
+});

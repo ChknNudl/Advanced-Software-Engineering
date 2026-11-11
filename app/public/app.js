@@ -478,8 +478,9 @@ async function enter(user) {
   const id = Number(new URLSearchParams(location.search).get('document'));
   if (Number.isSafeInteger(id) && id > 0) await openDocument(id).catch(notice);
 }
-$('auth-toggle').onclick = () => {
-  signup = !signup;
+function setSignup(value) {
+  signup = value;
+  $('forgot-password').hidden = signup;
   $('name-field').hidden = !signup;
   $('name-field').querySelector('input').required = signup;
   $('auth-heading').textContent = signup
@@ -494,19 +495,78 @@ $('auth-toggle').onclick = () => {
     : 'New here? Create an account';
   $('password').autocomplete = signup ? 'new-password' : 'current-password';
   $('auth-error').textContent = '';
+}
+$('auth-toggle').onclick = () => setSignup(!signup);
+function showRecovery(mode, code = '') {
+  const dialog = $('account-dialog');
+  const form = $('account-form');
+  form.reset();
+  form.dataset.mode = mode;
+  for (const [id, active] of [
+    ['reset-fields', mode === 'reset'],
+    ['generate-fields', mode === 'generate'],
+  ]) {
+    $(id).hidden = !active;
+    $(id).disabled = !active;
+  }
+  $('account-dialog-title').textContent =
+    mode === 'reset' ? 'Reset password' : 'Account recovery code';
+  $('account-submit').textContent =
+    mode === 'reset' ? 'Reset password' : 'Generate recovery code';
+  $('account-error').textContent = '';
+  form.hidden = mode === 'saved';
+  $('code-result').hidden = mode !== 'saved';
+  $('private-code').textContent = code;
+  if (!dialog.open) dialog.showModal();
+}
+$('forgot-password').onclick = () => showRecovery('reset');
+$('manage-recovery').onclick = () => showRecovery('generate');
+$('close-account-dialog').onclick = () => $('account-dialog').close();
+$('account-dialog').onclose = () => {
+  $('account-form').reset();
+  $('private-code').textContent = '';
+};
+$('account-form').onsubmit = async (event) => {
+  event.preventDefault();
+  const form = event.target;
+  const fields = Object.fromEntries(new FormData(form));
+  $('account-error').textContent = '';
+  $('account-submit').disabled = true;
+  try {
+    if (form.dataset.mode === 'reset') {
+      await api('/reset-password', 'POST', fields);
+      $('account-dialog').close();
+      setSignup(false);
+      $('auth-form').elements.email.value = fields.email.trim();
+      $('password').value = '';
+      $('auth-error').textContent =
+        'Password updated. Sign in, then generate a new recovery code.';
+      $('password').focus();
+    } else {
+      const result = await api('/recovery-code', 'POST', {
+        password: fields.current,
+      });
+      showRecovery('saved', result.recoveryCode);
+    }
+  } catch (error) {
+    $('account-error').textContent = error.message;
+  } finally {
+    $('account-submit').disabled = false;
+  }
 };
 $('auth-form').onsubmit = async (event) => {
   event.preventDefault();
   $('auth-error').textContent = '';
   $('auth-submit').disabled = true;
   try {
-    const user = await api(
-      signup ? '/signup' : '/login',
-      'POST',
-      Object.fromEntries(new FormData(event.target)),
-    );
+    const user = await api(signup ? '/signup' : '/login', 'POST', {
+      ...Object.fromEntries(new FormData(event.target)),
+      remember: $('remember-login').checked,
+    });
     event.target.reset();
-    await enter(user);
+    const { recoveryCode, ...account } = user;
+    await enter(account);
+    if (recoveryCode) showRecovery('saved', recoveryCode);
   } catch (error) {
     $('auth-error').textContent = error.message;
   } finally {
@@ -524,6 +584,8 @@ $('logout').onclick = async () => {
     recovery?.clear();
     recovery = null;
     signedIn = false;
+    activeUser = null;
+    setSignup(false);
     home();
     $('workspace').hidden = true;
     $('auth').hidden = false;
@@ -868,4 +930,8 @@ const publicRoute = setupCommunity({
 if (!publicRoute)
   api('/me')
     .then(enter)
-    .catch(() => {});
+    .catch((error) => {
+      if (error.status !== 401)
+        $('auth-error').textContent =
+          'Could not load your workspace. Refresh to try again.';
+    });

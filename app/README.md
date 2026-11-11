@@ -4,6 +4,12 @@ MarkSync is our Advanced Software Engineering group project: a Markdown workspac
 
 Group repository: https://github.com/ChknNudl/Advanced-Software-Engineering. The application lives in `app/`; run the commands below from that directory.
 
+## Account access
+
+Select **Keep me signed in for 30 days** on a personal device to retain the session after restarting the browser. Otherwise the browser uses a session cookie and the server expires it after one day. Signing out ends that session immediately.
+
+Save your single-use recovery code at signup. Existing users can sign in and choose **Recovery code** in the sidebar, then enter their current password to issue a code. **Forgot password?** accepts your email, saved code and new password. Resetting consumes the code and signs out all sessions for that account. Sign in again and generate a fresh code. Recovery requires a previously saved code. Registration and login require no email confirmation.
+
 ## Profiles and public works
 
 Use **My profile & settings** to edit personal information and choose which fields are public. Profiles are private by default. Authors can publish reviewed document snapshots, share read-only public links, and unpublish their works. **Explore works & people** provides search, reading-time estimates, and an optional people directory. See [Profiles and publishing](docs/PROFILES-AND-PUBLISHING.md) for privacy rules, instructions and implementation notes.
@@ -52,7 +58,7 @@ The container stores SQLite in a named volume. `docker compose down` preserves i
 - Download the current editor contents as Markdown before loading the latest saved version. Refresh the document list to discover a teammate's new documents. Drafts are held in the page, not a durable offline store.
 - Automated lint, format enforcement, strict backend type checking, tests and compilation in GitHub Actions.
 
-This is a coursework walking skeleton. Password recovery, invitation expiry, individual member removal, nested folders and multi-server operation are not implemented. Links can be forwarded: every signed-in recipient of a valid link may accept it. Revoking a link removes grants from that link, but other grants or ownership may still permit access.
+This is a coursework walking skeleton. Invitation expiry, individual member removal, nested folders and multi-server operation are not implemented. Links can be forwarded: every signed-in recipient of a valid link may accept it. Revoking a link removes grants from that link, but other grants or ownership may still permit access.
 
 ## Quality checks
 

@@ -51,6 +51,15 @@
               autocomplete="current-password"
             /><small>At least 12 characters.</small></label
           >
+          <label
+            ><span
+              ><input id="remember-login" type="checkbox" /> Keep me signed in
+              for 30 days</span
+            ></label
+          >
+          <button type="button" id="forgot-password" class="text-button">
+            Forgot password?
+          </button>
           <button type="submit" class="primary" id="auth-submit">
             Sign in →
           </button>
@@ -65,6 +74,59 @@
         </form>
       </section>
     </div>
+    <dialog id="account-dialog" aria-labelledby="account-dialog-title">
+      <h2 id="account-dialog-title">Reset password</h2>
+      <form id="account-form">
+        <fieldset id="reset-fields">
+          <label
+            >Email<input
+              type="email"
+              name="email"
+              required
+              autocomplete="username"
+              maxlength="254"
+          /></label>
+          <label
+            >Saved recovery code<input
+              name="code"
+              required
+              autocomplete="off"
+              spellcheck="false"
+              maxlength="64"
+          /></label>
+          <label
+            >New password<input
+              type="password"
+              name="password"
+              minlength="12"
+              maxlength="128"
+              required
+              autocomplete="new-password"
+          /></label>
+        </fieldset>
+        <fieldset id="generate-fields">
+          <p>Generating a new recovery code replaces your previous code.</p>
+          <label
+            >Current password<input
+              type="password"
+              name="current"
+              required
+              maxlength="128"
+              autocomplete="current-password"
+          /></label>
+        </fieldset>
+        <p id="account-error" role="alert"></p>
+        <button class="primary" id="account-submit">Reset password</button>
+      </form>
+      <section id="code-result" hidden>
+        <p>
+          Save this one-time code in your password manager. You will need it if
+          you forget your password.
+        </p>
+        <code id="private-code"></code>
+      </section>
+      <button type="button" id="close-account-dialog">Close</button>
+    </dialog>
     <div id="workspace" hidden>
       <aside>
         <a class="brand" href="/">m<span>MarkSync</span></a>
@@ -104,6 +166,9 @@
           Refresh document list
         </button>
         <div class="sidebar-footer">
+          <button type="button" id="manage-recovery" class="text-button">
+            Recovery code
+          </button>
           <span id="user-name"></span
           ><button id="logout" class="text-button">Sign out</button>
         </div>
