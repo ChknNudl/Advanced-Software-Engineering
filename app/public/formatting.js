@@ -1,6 +1,6 @@
 const wrappers = {
-  bold: ['**', '**'],
-  italic: ['_', '_'],
+  bold: ['<strong>', '</strong>'],
+  italic: ['<em>', '</em>'],
   highlight: ['<mark>', '</mark>'],
 };
 
@@ -37,6 +37,7 @@ export function setupFormatting({ input, currentReplica, changed, notice }) {
     if (replica.text.length + delta > 100000)
       throw new Error('The document limit is 100,000 characters.');
     replica.undo.stopCapturing();
+    const direction = input.selectionDirection;
     let caret;
     replica.doc.transact(() => {
       caret = edit(replica.text);
@@ -44,7 +45,7 @@ export function setupFormatting({ input, currentReplica, changed, notice }) {
     replica.undo.stopCapturing();
     input.value = replica.text.toString();
     input.focus();
-    input.setSelectionRange(...caret);
+    input.setSelectionRange(...caret, direction);
     changed();
   }
   function wrap(before, after) {
@@ -135,14 +136,20 @@ export function setupFormatting({ input, currentReplica, changed, notice }) {
     picker.value = '';
     void addPicture(file, pickedAt);
   };
-  input.addEventListener('paste', (event) => {
+  function paste(event) {
     const file = Array.from(event.clipboardData?.files ?? []).find((f) =>
       f.type.startsWith('image/'),
     );
     if (file && currentReplica()) {
       event.preventDefault();
       void addPicture(file, target());
+      return true;
     }
+    return false;
+  }
+  input.addEventListener('paste', paste);
+  toolbar.addEventListener('mousedown', (e) => {
+    if (e.target.closest('button')) e.preventDefault();
   });
   toolbar.addEventListener('click', (event) => {
     const button = event.target.closest('[data-wrap]');
@@ -187,4 +194,14 @@ export function setupFormatting({ input, currentReplica, changed, notice }) {
       }
     }
   });
+  return {
+    paste,
+    toggle(name) {
+      try {
+        wrap(...wrappers[name]);
+      } catch (error) {
+        notice(error);
+      }
+    },
+  };
 }

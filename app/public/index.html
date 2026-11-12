@@ -2,6 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <meta name="editor-nonce" content="__EDITOR_NONCE__" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>MarkSync · A shared space for your ideas</title>
     <link rel="stylesheet" href="/style.css" />
@@ -261,7 +262,13 @@
             <div class="editor-grid">
               <section id="source-pane">
                 <div class="pane-heading">
-                  MARKDOWN <span>Plain text, clear thinking</span>
+                  <label
+                    >Editor
+                    <select id="editor-mode">
+                      <option value="write">Write</option>
+                      <option value="source">Markdown</option>
+                    </select></label
+                  >
                 </div>
                 <div class="collaboration-tools">
                   <button id="undo" disabled title="Undo your edit (Ctrl+Z)">
@@ -332,7 +339,8 @@
                     accept="image/png,image/jpeg,image/webp"
                   />
                 </fieldset>
-                <div class="cursor-editor">
+                <div id="writing-surface"></div>
+                <div class="cursor-editor" hidden>
                   <textarea
                     id="markdown"
                     aria-label="Markdown content"

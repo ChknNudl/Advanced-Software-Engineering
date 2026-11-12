@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { attachWritingTools, type AssistantConfig } from './writing-tools.js';
 import { attachComments } from './comments.js';
 import { community } from './community.js';
@@ -35,9 +36,10 @@ export function createApplication(
   const presence = attachPresence(server, store, origin, options.heartbeatMs);
   app.disable('x-powered-by');
   app.use((_req, res, next) => {
+    res.locals.editorNonce = randomBytes(16).toString('base64');
     res.setHeader(
       'Content-Security-Policy',
-      "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+      `default-src 'self'; script-src 'self'; style-src 'self' 'nonce-${res.locals.editorNonce}'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`,
     );
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'same-origin');
@@ -383,6 +385,13 @@ export function createApplication(
   });
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'API route not found.' });
+  });
+  app.get(['/', '/index.html'], async (_req, res) => {
+    const html = await readFile('public/index.html', 'utf8');
+    res.setHeader('Cache-Control', 'no-store');
+    res
+      .type('html')
+      .send(html.replace('__EDITOR_NONCE__', res.locals.editorNonce));
   });
   app.use(express.static('public'));
   app.use(

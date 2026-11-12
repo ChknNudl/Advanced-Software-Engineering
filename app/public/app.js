@@ -1,3 +1,4 @@
+import { createWritingEditor } from './writing-editor.js';
 import { setupFormatting } from './formatting.js';
 import { setupWritingTools } from './writing-tools.js';
 import { setupWorkspaceTools } from './workspace-tools.js';
@@ -23,6 +24,8 @@ let ready = false,
   composing = false,
   deferred = [];
 let pending = new Map();
+let writing,
+  remotePeers = [];
 const cursors = new CursorLayer($('markdown'));
 let invitation = new URLSearchParams(location.hash.slice(1)).get('invite');
 let shareTarget, creating, activeUser;
@@ -62,6 +65,7 @@ function persistRecovery() {
   }
 }
 function status() {
+  writing?.setEditable(!!(ready && editing && canEdit()));
   $('format-tools').disabled = !ready || !editing || !canEdit();
   dirty = titleDirty || pending.size > 0;
   $('save-state').textContent = pending.size
@@ -86,6 +90,8 @@ function setEditing(value) {
   $('document-heading').hidden = editing;
   $('editor').classList.toggle('editing', editing);
   $('source-pane').hidden = !editing;
+  $('editor').classList.toggle('visual-writing', editing && writing?.active);
+  writing?.update($('markdown').value);
   $('save').hidden = !editing;
   $('title').readOnly = !editing;
   $('markdown').readOnly = !editing || !ready;
@@ -135,6 +141,8 @@ function stopSocket() {
   ready = false;
   clearTimeout(reconnect);
   clearTimeout(sendTimer);
+  remotePeers = [];
+  writing?.showPeers([], replica);
   cursors.set([], replica);
   workspaceTools.presence([]);
   clearInterval(heartbeat);
@@ -157,10 +165,14 @@ function flush() {
 function sendCursor() {
   if (!ready || socket?.readyState !== WebSocket.OPEN || !replica) return;
   const cursor =
-    editing && document.activeElement === $('markdown')
+    editing && (writing?.focused || document.activeElement === $('markdown'))
       ? replica.selection(
-          $('markdown').selectionStart,
-          $('markdown').selectionEnd,
+          $('markdown').selectionDirection === 'backward'
+            ? $('markdown').selectionEnd
+            : $('markdown').selectionStart,
+          $('markdown').selectionDirection === 'backward'
+            ? $('markdown').selectionStart
+            : $('markdown').selectionEnd,
         )
       : null;
   socket.send(JSON.stringify({ type: 'awareness', cursor }));
@@ -177,10 +189,26 @@ function sync(message) {
     $('markdown').selectionStart,
     $('markdown').selectionEnd,
   );
+  const input = $('markdown'),
+    direction = input.selectionDirection;
   replica.receive(message.update, message.ack);
-  $('markdown').value = replica.text.toString();
-  const position = replica.resolve(selection);
-  if (position) $('markdown').setSelectionRange(position.start, position.end);
+  const value = replica.text.toString(),
+    textChanged = input.value !== value;
+  if (textChanged) {
+    const pos = replica.resolve(selection);
+    input.value = value;
+    if (pos) input.setSelectionRange(pos.start, pos.end, direction);
+    writing.update(
+      value,
+      pos
+        ? {
+            anchor: direction === 'backward' ? pos.end : pos.start,
+            head: direction === 'backward' ? pos.start : pos.end,
+          }
+        : undefined,
+    );
+    writing.showPeers(remotePeers, replica);
+  }
   const fresh = message.version >= current.version;
   current.version = Math.max(current.version, message.version);
   current.role = message.role;
@@ -200,7 +228,7 @@ function sync(message) {
   setEditing(editing);
   status();
   cursors.render(replica);
-  schedulePreview();
+  if (textChanged || first) schedulePreview();
   if (first) flush();
 }
 function connect() {
@@ -236,11 +264,11 @@ function connect() {
       if (composing) deferred.push(message);
       else sync(message);
     }
-    if (message.type === 'awareness')
-      cursors.set(
-        message.peers.filter((p) => p.peer !== message.self),
-        replica,
-      );
+    if (message.type === 'awareness') {
+      remotePeers = message.peers.filter((p) => p.peer !== message.self);
+      cursors.set(remotePeers, replica);
+      writing.showPeers(remotePeers, replica);
+    }
     if (message.type === 'presence') workspaceTools.presence(message.users);
     if (message.type === 'presence')
       $('presence').textContent =
@@ -263,6 +291,8 @@ function connect() {
     workspaceTools.presence([]);
     status();
     $('heartbeat').textContent = 'Connection paused';
+    remotePeers = [];
+    writing.showPeers([], replica);
     $('presence').textContent =
       'Offline · editing paused; your text remains here';
     if (event.code === 1008) {
@@ -286,6 +316,7 @@ function initDocument() {
   pending = replica.pending;
   deferred = [];
   composing = false;
+  remotePeers = [];
 }
 function options(select, items, empty, value = '') {
   select.replaceChildren(new Option(empty, ''));
@@ -644,16 +675,31 @@ function undoRedo(redo = false) {
   if (redo) replica.undo.redo();
   else replica.undo.undo();
   $('markdown').value = replica.text.toString();
+  writing.update($('markdown').value);
   status();
   cursors.render(replica);
   sendCursor();
   schedulePreview();
 }
-setupFormatting({
+const formatting = setupFormatting({
   input: $('markdown'),
   currentReplica: () =>
     ready && editing && canEdit() && !composing ? replica : null,
   changed() {
+    if (writing.active) {
+      const input = $('markdown');
+      writing.update(input.value, {
+        anchor:
+          input.selectionDirection === 'backward'
+            ? input.selectionEnd
+            : input.selectionStart,
+        head:
+          input.selectionDirection === 'backward'
+            ? input.selectionStart
+            : input.selectionEnd,
+      });
+      writing.focus();
+    }
     status();
     cursors.render(replica);
     sendCursor();
@@ -661,6 +707,47 @@ setupFormatting({
   },
   notice,
 });
+writing = createWritingEditor({
+  notice,
+  parent: $('writing-surface'),
+  input: $('markdown'),
+  undo: undoRedo,
+  wrap: (name) => formatting.toggle(name),
+  paste: (event) => formatting.paste(event),
+  selectionChanged() {
+    clearTimeout(cursorTimer);
+    cursorTimer = setTimeout(sendCursor, 80);
+  },
+  edit() {
+    if (!ready || !editing || !canEdit()) return;
+    editText();
+  },
+  composition(value) {
+    composing = value;
+    if (!value) {
+      for (const m of deferred) sync(m);
+      deferred = [];
+    }
+  },
+});
+$('editor-mode').onchange = () => {
+  const input = $('markdown'),
+    on = $('editor-mode').value === 'write';
+  writing.selectMode(on);
+  $('editor').classList.toggle('visual-writing', editing && on);
+  if (on) {
+    const back = input.selectionDirection === 'backward';
+    writing.update(input.value, {
+      anchor: back ? input.selectionEnd : input.selectionStart,
+      head: back ? input.selectionStart : input.selectionEnd,
+    });
+    writing.focus();
+    writing.showPeers(remotePeers, replica);
+  } else {
+    input.focus();
+    cursors.render(replica);
+  }
+};
 $('undo').onclick = () => undoRedo();
 $('redo').onclick = () => undoRedo(true);
 $('markdown').addEventListener('keydown', (event) => {

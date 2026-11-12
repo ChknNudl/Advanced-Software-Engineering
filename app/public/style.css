@@ -1829,3 +1829,73 @@ article img {
   max-width: 100%;
   height: auto;
 }
+
+.visual-writing.editing .editor-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+.visual-writing.editing .editor-grid > section + section {
+  display: none;
+}
+#writing-surface .cm-content {
+  min-height: 26rem;
+  padding: 1.25rem;
+  line-height: 1.65;
+  caret-color: currentColor;
+}
+#writing-surface .cm-scroller {
+  font-family: inherit;
+  font-size: 1rem;
+  overflow: auto;
+}
+#writing-surface .cm-focused {
+  outline: 2px solid #647ea7;
+  outline-offset: -2px;
+}
+.writing-strong,
+.writing-heading {
+  font-weight: 700;
+}
+.writing-heading {
+  font-size: 1.35em;
+}
+.writing-em {
+  font-style: italic;
+}
+.writing-del {
+  text-decoration: line-through;
+}
+.writing-codespan {
+  font-family: monospace;
+  background: #edf1f6;
+}
+.writing-highlight {
+  background: #fff19a;
+}
+.writing-link {
+  text-decoration: underline;
+  color: #2154af;
+}
+.writing-picture {
+  max-width: 100%;
+  max-height: 20rem;
+  vertical-align: middle;
+}
+.writing-peer-selection {
+  background: #d8f4e6;
+}
+.writing-peer {
+  position: relative;
+  border-left: 2px solid #24825d;
+  pointer-events: none;
+}
+.writing-peer::after {
+  content: attr(data-name);
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  white-space: nowrap;
+  font: 10px sans-serif;
+  background: #17694b;
+  color: white;
+  padding: 2px 4px;
+}
