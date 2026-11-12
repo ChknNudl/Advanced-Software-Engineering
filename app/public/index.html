@@ -274,6 +274,64 @@
                     Redo</button
                   ><span id="cursor-users" aria-live="polite"></span>
                 </div>
+                <fieldset
+                  id="format-tools"
+                  aria-label="Text formatting"
+                  disabled
+                >
+                  <button
+                    type="button"
+                    data-wrap="bold"
+                    aria-label="Bold"
+                    title="Bold (Ctrl+B)"
+                  >
+                    <b>B</b></button
+                  ><button
+                    type="button"
+                    data-wrap="italic"
+                    aria-label="Italic"
+                    title="Italic (Ctrl+I)"
+                  >
+                    <i>I</i></button
+                  ><button
+                    type="button"
+                    data-wrap="highlight"
+                    aria-label="Highlight"
+                    title="Highlight"
+                  >
+                    <mark>ab</mark></button
+                  ><select aria-label="Font" data-format="font">
+                    <option value="">Font</option>
+                    <option value="serif">Serif</option>
+                    <option value="sans">Sans serif</option>
+                    <option value="mono">Monospace</option></select
+                  ><select aria-label="Font size" data-format="size">
+                    <option value="">Size</option>
+                    <option value="14">14 px</option>
+                    <option value="18">18 px</option>
+                    <option value="24">24 px</option>
+                    <option value="32">32 px</option></select
+                  ><select aria-label="Text colour" data-format="ink">
+                    <option value="">Colour</option>
+                    <option value="black">Black</option>
+                    <option value="blue">Blue</option>
+                    <option value="red">Red</option>
+                    <option value="green">Green</option>
+                    <option value="purple">Purple</option></select
+                  ><select aria-label="Insert shape" data-format="shape">
+                    <option value="">Shape</option>
+                    <option value="■">Square</option>
+                    <option value="●">Circle</option>
+                    <option value="▲">Triangle</option>
+                    <option value="◆">Diamond</option></select
+                  ><button id="insert-picture" type="button">Picture…</button
+                  ><input
+                    id="picture-file"
+                    hidden
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                  />
+                </fieldset>
                 <div class="cursor-editor">
                   <textarea
                     id="markdown"

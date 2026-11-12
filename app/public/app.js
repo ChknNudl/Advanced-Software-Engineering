@@ -1,3 +1,4 @@
+import { setupFormatting } from './formatting.js';
 import { setupWritingTools } from './writing-tools.js';
 import { setupWorkspaceTools } from './workspace-tools.js';
 import { setupCommunity } from './community.js';
@@ -61,6 +62,7 @@ function persistRecovery() {
   }
 }
 function status() {
+  $('format-tools').disabled = !ready || !editing || !canEdit();
   dirty = titleDirty || pending.size > 0;
   $('save-state').textContent = pending.size
     ? `${pending.size} pending edit${pending.size === 1 ? '' : 's'}${ready ? ' · syncing…' : ' · waiting for connection'}`
@@ -647,6 +649,18 @@ function undoRedo(redo = false) {
   sendCursor();
   schedulePreview();
 }
+setupFormatting({
+  input: $('markdown'),
+  currentReplica: () =>
+    ready && editing && canEdit() && !composing ? replica : null,
+  changed() {
+    status();
+    cursors.render(replica);
+    sendCursor();
+    schedulePreview();
+  },
+  notice,
+});
 $('undo').onclick = () => undoRedo();
 $('redo').onclick = () => undoRedo(true);
 $('markdown').addEventListener('keydown', (event) => {

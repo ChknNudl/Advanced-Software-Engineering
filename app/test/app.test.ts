@@ -1548,3 +1548,21 @@ test('remembered login and single-use password recovery preserve the account and
     await f.cleanup();
   }
 });
+
+test('formatting keeps supported styles and embedded raster images in Markdown previews', () => {
+  const html = renderMarkdown(
+    '**bold** _italic_ <mark>highlight</mark> <span class="ms-size-24 ms-ink-blue ms-font-serif unknown">styled</span>\n\n![Sketch][pic]\n\n[pic]: data:image/webp;base64,AAAA',
+  );
+  assert.match(html, /<strong>bold<\/strong>/);
+  assert.match(html, /<em>italic<\/em>/);
+  assert.match(html, /<mark>highlight<\/mark>/);
+  assert.match(html, /ms-size-24 ms-ink-blue ms-font-serif/);
+  assert.doesNotMatch(html, /unknown/);
+  assert.match(html, /<img[^>]+data:image\/webp;base64,AAAA/);
+  assert.doesNotMatch(
+    renderMarkdown(
+      '<img src="data:text/html;base64,AAAA"><img src="https://example.test/image.png">',
+    ),
+    /<img/,
+  );
+});

@@ -1770,3 +1770,62 @@ dialog:not(.community-dialog) h2 {
   margin: 1rem 0;
   user-select: all;
 }
+
+#format-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border: 0;
+  border-bottom: 1px solid #d5dfea;
+  align-items: center;
+}
+#format-tools button,
+#format-tools select {
+  width: auto;
+  min-height: 2rem;
+  margin: 0;
+  padding: 0.25rem 0.45rem;
+  font-size: 0.85rem;
+}
+.ms-font-serif {
+  font-family: Georgia, serif;
+}
+.ms-font-sans {
+  font-family: Arial, sans-serif;
+}
+.ms-font-mono {
+  font-family: Consolas, monospace;
+}
+.ms-size-14 {
+  font-size: 14px;
+}
+.ms-size-18 {
+  font-size: 18px;
+}
+.ms-size-24 {
+  font-size: 24px;
+}
+.ms-size-32 {
+  font-size: 32px;
+}
+.ms-ink-black {
+  color: #171717;
+}
+.ms-ink-blue {
+  color: #2154af;
+}
+.ms-ink-green {
+  color: #126944;
+}
+.ms-ink-red {
+  color: #a82a32;
+}
+.ms-ink-purple {
+  color: #73339a;
+}
+article img {
+  max-width: 100%;
+  height: auto;
+}

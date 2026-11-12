@@ -12,7 +12,7 @@
     "build": "pnpm build:client && tsc",
     "start": "node dist/main.js",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint src test public/app.js public/community.js public/collaboration.js public/cursors.js public/workspace-tools.js public/writing-tools.js",
+    "lint": "eslint src test public/app.js public/formatting.js public/community.js public/collaboration.js public/cursors.js public/workspace-tools.js public/writing-tools.js",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "tsx --test test/*.test.ts",
