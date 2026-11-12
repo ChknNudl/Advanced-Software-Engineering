@@ -342,7 +342,13 @@ function folderOptions() {
 }
 function renderList() {
   $('documents').replaceChildren();
-  $('collection-label').textContent = trash ? 'TRASH' : 'DOCUMENTS';
+  const filtered =
+    $('search').value || $('project-filter').value || $('folder-filter').value;
+  $('collection-label').textContent = trash
+    ? 'Trash'
+    : filtered
+      ? 'Filtered documents'
+      : 'Documents';
   const query = $('search').value.toLowerCase(),
     project = Number($('project-filter').value),
     folder = Number($('folder-filter').value);
@@ -626,10 +632,28 @@ $('logout').onclick = async () => {
     notice(error);
   }
 };
+const menuToggle = $('sidebar-toggle');
+function mobileMenu(open) {
+  menuToggle.setAttribute('aria-expanded', String(open));
+  $('sidebar-body').classList.toggle('mobile-open', open);
+}
+menuToggle.onclick = () =>
+  mobileMenu(menuToggle.getAttribute('aria-expanded') !== 'true');
+$('sidebar-body').addEventListener('keydown', (event) => {
+  if (
+    event.key === 'Escape' &&
+    menuToggle.offsetWidth &&
+    menuToggle.getAttribute('aria-expanded') === 'true'
+  ) {
+    mobileMenu(false);
+    menuToggle.focus();
+  }
+});
 $('home').onclick = () => {
   if (!discard()) return;
   home();
   trash = false;
+  $('search').value = '';
   $('trash-view').textContent = 'Trash';
   $('project-filter').value = '';
   folderOptions();

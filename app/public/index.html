@@ -129,49 +129,81 @@
       <button type="button" id="close-account-dialog">Close</button>
     </dialog>
     <div id="workspace" hidden>
-      <aside>
-        <a class="brand" href="/">m<span>MarkSync</span></a>
-        <p class="eyebrow">TEAM KNOWLEDGE SPACE</p>
-        <button id="home" class="nav-button">All documents</button>
-        <button class="primary" id="new-document">+ New document</button
-        ><label class="search-label"
-          >Find a document<input
-            id="search"
-            type="search"
-            placeholder="Search documents…"
-        /></label>
-        <div class="organise-actions">
-          <button id="new-project" class="text-button">+ Project</button
-          ><button id="new-folder" class="text-button" disabled>
-            + Folder
+      <aside aria-label="Workspace navigation">
+        <div class="sidebar-head">
+          <a class="brand" href="/">m<span>MarkSync</span></a>
+          <button
+            type="button"
+            id="sidebar-toggle"
+            aria-controls="sidebar-body"
+            aria-expanded="false"
+          >
+            Menu
           </button>
         </div>
-        <label class="search-label"
-          >Project<select id="project-filter">
-            <option value="">All documents</option>
-          </select></label
-        >
-        <label class="search-label"
-          >Folder<select id="folder-filter">
-            <option value="">All folders</option>
-          </select></label
-        >
-        <div class="organise-actions">
-          <button id="share-project" class="text-button" disabled>
-            Share project</button
-          ><button id="trash-view" class="text-button">Trash</button>
-        </div>
-        <p id="collection-label" class="collection-label">DOCUMENTS</p>
-        <nav id="documents" aria-label="Documents"></nav>
-        <button id="refresh-documents" class="text-button">
-          Refresh document list
-        </button>
-        <div class="sidebar-footer">
-          <button type="button" id="manage-recovery" class="text-button">
-            Recovery code
-          </button>
-          <span id="user-name"></span
-          ><button id="logout" class="text-button">Sign out</button>
+        <div id="sidebar-body">
+          <button class="primary" id="new-document">+ New document</button>
+          <div id="sidebar-search"></div>
+          <details class="sidebar-group">
+            <summary>Projects &amp; filters</summary>
+            <div class="sidebar-items">
+              <label class="search-label"
+                >Project<select id="project-filter">
+                  <option value="">All projects</option>
+                </select></label
+              >
+              <label class="search-label"
+                >Folder<select id="folder-filter">
+                  <option value="">All folders</option>
+                </select></label
+              >
+              <label class="search-label"
+                >Filter by title<input
+                  id="search"
+                  type="search"
+                  placeholder="Document title"
+              /></label>
+              <div class="organise-actions">
+                <button id="new-project" class="text-button">+ Project</button
+                ><button id="new-folder" class="text-button" disabled>
+                  + Folder
+                </button>
+              </div>
+              <button id="share-project" class="text-button" disabled>
+                Share project
+              </button>
+            </div>
+          </details>
+          <div class="document-list-head">
+            <button
+              id="home"
+              class="nav-button"
+              title="Show all documents and clear filters"
+            >
+              <span id="collection-label">Documents</span>
+            </button>
+            <button
+              id="refresh-documents"
+              class="text-button"
+              aria-label="Refresh document list"
+              title="Refresh document list"
+            ></button>
+          </div>
+          <nav id="documents" aria-label="Documents"></nav>
+          <details class="sidebar-group">
+            <summary>Library</summary>
+            <div class="sidebar-items" id="library-items">
+              <button id="trash-view" class="text-button">Trash</button>
+            </div>
+          </details>
+          <details class="sidebar-group account-group">
+            <summary>Account <small id="user-name"></small></summary>
+            <div class="sidebar-items" id="account-items">
+              <button id="manage-recovery" type="button" class="text-button">
+                Recovery code</button
+              ><button id="logout" class="text-button">Sign out</button>
+            </div>
+          </details>
         </div>
       </aside>
       <main>
