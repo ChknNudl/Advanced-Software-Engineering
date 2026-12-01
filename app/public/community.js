@@ -74,7 +74,6 @@ export function setupCommunity({ api, getCurrent, isSaved }) {
   host.querySelectorAll('[data-dismiss]').forEach((b) => {
     b.onclick = () => $(b.dataset.dismiss).close();
   });
-  const actions = element('div', undefined, 'community-nav');
   const profileButton = element(
     'button',
     'My profile & settings',
@@ -87,8 +86,8 @@ export function setupCommunity({ api, getCurrent, isSaved }) {
   );
   profileButton.id = 'open-profile';
   exploreButton.id = 'open-explore';
-  actions.append(exploreButton, profileButton);
-  document.querySelector('.sidebar-footer').before(actions);
+  $('library-items').prepend(exploreButton);
+  $('account-items').prepend(profileButton);
   const publishButton = element('button', 'Publish', 'text-button');
   publishButton.id = 'publish-document';
   publishButton.classList.add('icon-action');
