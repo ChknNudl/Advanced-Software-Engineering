@@ -20,7 +20,7 @@ export function setupWorkspaceTools({
   const quick = node('button', '⌕  Quick search', 'nav-button');
   quick.id = 'quick-search';
   quick.title = 'Search workspace (Ctrl+K / Cmd+K)';
-  $('home').after(quick);
+  $('sidebar-search').append(quick);
   async function openSearch() {
     if (!getContext().user) return;
     $('quick-dialog').showModal();

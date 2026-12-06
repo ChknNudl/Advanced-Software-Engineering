@@ -26,6 +26,7 @@ export function createStore(path: string) {
   db.exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;
     CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, email TEXT NOT NULL UNIQUE, name TEXT NOT NULL, password TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), expires INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS recovery_codes (user_id INTEGER PRIMARY KEY REFERENCES users(id), code_hash TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS documents (id INTEGER PRIMARY KEY, title TEXT NOT NULL, author INTEGER NOT NULL REFERENCES users(id), markdown TEXT NOT NULL DEFAULT '', version INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);`);
   const access = accessStore(db);
   return {
@@ -50,12 +51,12 @@ export function createStore(path: string) {
         .get(token, Date.now()) as unknown as
         (User & { expires: number }) | undefined;
     },
-    addSession(token: string, user: number) {
+    addSession(token: string, user: number, lifetime = 86400000) {
       db.prepare('DELETE FROM sessions WHERE expires<=?').run(Date.now());
       db.prepare('INSERT INTO sessions VALUES (?,?,?)').run(
         token,
         user,
-        Date.now() + 86400000,
+        Date.now() + lifetime,
       );
     },
     removeSession(token: string) {
