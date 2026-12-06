@@ -1,7 +1,16 @@
-import { marked } from 'marked';
+import MarkdownIt from 'markdown-it';
 import sanitizeHtml from 'sanitize-html';
+// One parser, created once when the server starts.
+const parser = new MarkdownIt({
+  html: true, // marked let raw HTML through; sanitize-html below still strips anything unsafe
+  linkify: true, // turn bare URLs into links, like marked did
+});
+
+// marked turned ~~text~~ into <del>; markdown-it uses <s>. Keep the old output.
+parser.renderer.rules.s_open = () => '<del>';
+parser.renderer.rules.s_close = () => '</del>';
 export function renderMarkdown(markdown: string): string {
-  return sanitizeHtml(marked.parse(markdown, { async: false }), {
+  return sanitizeHtml(parser.render(markdown), {
     allowedTags: sanitizeHtml.defaults.allowedTags.concat([
       'h1',
       'h2',
