@@ -58,8 +58,7 @@ export class CursorLayer {
       caret.append(label);
       mirror.append(
         document.createTextNode(text.slice(0, start)),
-        selection,
-        caret,
+        ...(range.start > range.end ? [caret, selection] : [selection, caret]),
         document.createTextNode(text.slice(end) + '\u200b'),
       );
       this.layer.append(mirror);

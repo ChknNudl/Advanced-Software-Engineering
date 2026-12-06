@@ -1,3 +1,5 @@
+import { createWritingEditor } from './writing-editor.js';
+import { setupFormatting } from './formatting.js';
 import { setupWritingTools } from './writing-tools.js';
 import { setupWorkspaceTools } from './workspace-tools.js';
 import { setupCommunity } from './community.js';
@@ -22,6 +24,8 @@ let ready = false,
   composing = false,
   deferred = [];
 let pending = new Map();
+let writing,
+  remotePeers = [];
 const cursors = new CursorLayer($('markdown'));
 let invitation = new URLSearchParams(location.hash.slice(1)).get('invite');
 let shareTarget, creating, activeUser;
@@ -61,6 +65,8 @@ function persistRecovery() {
   }
 }
 function status() {
+  writing?.setEditable(!!(ready && editing && canEdit()));
+  $('format-tools').disabled = !ready || !editing || !canEdit();
   dirty = titleDirty || pending.size > 0;
   $('save-state').textContent = pending.size
     ? `${pending.size} pending edit${pending.size === 1 ? '' : 's'}${ready ? ' · syncing…' : ' · waiting for connection'}`
@@ -84,6 +90,8 @@ function setEditing(value) {
   $('document-heading').hidden = editing;
   $('editor').classList.toggle('editing', editing);
   $('source-pane').hidden = !editing;
+  $('editor').classList.toggle('visual-writing', editing && writing?.active);
+  writing?.update($('markdown').value);
   $('save').hidden = !editing;
   $('title').readOnly = !editing;
   $('markdown').readOnly = !editing || !ready;
@@ -133,6 +141,8 @@ function stopSocket() {
   ready = false;
   clearTimeout(reconnect);
   clearTimeout(sendTimer);
+  remotePeers = [];
+  writing?.showPeers([], replica);
   cursors.set([], replica);
   workspaceTools.presence([]);
   clearInterval(heartbeat);
@@ -155,10 +165,14 @@ function flush() {
 function sendCursor() {
   if (!ready || socket?.readyState !== WebSocket.OPEN || !replica) return;
   const cursor =
-    editing && document.activeElement === $('markdown')
+    editing && (writing?.focused || document.activeElement === $('markdown'))
       ? replica.selection(
-          $('markdown').selectionStart,
-          $('markdown').selectionEnd,
+          $('markdown').selectionDirection === 'backward'
+            ? $('markdown').selectionEnd
+            : $('markdown').selectionStart,
+          $('markdown').selectionDirection === 'backward'
+            ? $('markdown').selectionStart
+            : $('markdown').selectionEnd,
         )
       : null;
   socket.send(JSON.stringify({ type: 'awareness', cursor }));
@@ -175,10 +189,26 @@ function sync(message) {
     $('markdown').selectionStart,
     $('markdown').selectionEnd,
   );
+  const input = $('markdown'),
+    direction = input.selectionDirection;
   replica.receive(message.update, message.ack);
-  $('markdown').value = replica.text.toString();
-  const position = replica.resolve(selection);
-  if (position) $('markdown').setSelectionRange(position.start, position.end);
+  const value = replica.text.toString(),
+    textChanged = input.value !== value;
+  if (textChanged) {
+    const pos = replica.resolve(selection);
+    input.value = value;
+    if (pos) input.setSelectionRange(pos.start, pos.end, direction);
+    writing.update(
+      value,
+      pos
+        ? {
+            anchor: direction === 'backward' ? pos.end : pos.start,
+            head: direction === 'backward' ? pos.start : pos.end,
+          }
+        : undefined,
+    );
+    writing.showPeers(remotePeers, replica);
+  }
   const fresh = message.version >= current.version;
   current.version = Math.max(current.version, message.version);
   current.role = message.role;
@@ -198,7 +228,7 @@ function sync(message) {
   setEditing(editing);
   status();
   cursors.render(replica);
-  schedulePreview();
+  if (textChanged || first) schedulePreview();
   if (first) flush();
 }
 function connect() {
@@ -234,11 +264,11 @@ function connect() {
       if (composing) deferred.push(message);
       else sync(message);
     }
-    if (message.type === 'awareness')
-      cursors.set(
-        message.peers.filter((p) => p.peer !== message.self),
-        replica,
-      );
+    if (message.type === 'awareness') {
+      remotePeers = message.peers.filter((p) => p.peer !== message.self);
+      cursors.set(remotePeers, replica);
+      writing.showPeers(remotePeers, replica);
+    }
     if (message.type === 'presence') workspaceTools.presence(message.users);
     if (message.type === 'presence')
       $('presence').textContent =
@@ -261,6 +291,8 @@ function connect() {
     workspaceTools.presence([]);
     status();
     $('heartbeat').textContent = 'Connection paused';
+    remotePeers = [];
+    writing.showPeers([], replica);
     $('presence').textContent =
       'Offline · editing paused; your text remains here';
     if (event.code === 1008) {
@@ -284,6 +316,7 @@ function initDocument() {
   pending = replica.pending;
   deferred = [];
   composing = false;
+  remotePeers = [];
 }
 function options(select, items, empty, value = '') {
   select.replaceChildren(new Option(empty, ''));
@@ -309,7 +342,13 @@ function folderOptions() {
 }
 function renderList() {
   $('documents').replaceChildren();
-  $('collection-label').textContent = trash ? 'TRASH' : 'DOCUMENTS';
+  const filtered =
+    $('search').value || $('project-filter').value || $('folder-filter').value;
+  $('collection-label').textContent = trash
+    ? 'Trash'
+    : filtered
+      ? 'Filtered documents'
+      : 'Documents';
   const query = $('search').value.toLowerCase(),
     project = Number($('project-filter').value),
     folder = Number($('folder-filter').value);
@@ -478,8 +517,9 @@ async function enter(user) {
   const id = Number(new URLSearchParams(location.search).get('document'));
   if (Number.isSafeInteger(id) && id > 0) await openDocument(id).catch(notice);
 }
-$('auth-toggle').onclick = () => {
-  signup = !signup;
+function setSignup(value) {
+  signup = value;
+  $('forgot-password').hidden = signup;
   $('name-field').hidden = !signup;
   $('name-field').querySelector('input').required = signup;
   $('auth-heading').textContent = signup
@@ -494,19 +534,78 @@ $('auth-toggle').onclick = () => {
     : 'New here? Create an account';
   $('password').autocomplete = signup ? 'new-password' : 'current-password';
   $('auth-error').textContent = '';
+}
+$('auth-toggle').onclick = () => setSignup(!signup);
+function showRecovery(mode, code = '') {
+  const dialog = $('account-dialog');
+  const form = $('account-form');
+  form.reset();
+  form.dataset.mode = mode;
+  for (const [id, active] of [
+    ['reset-fields', mode === 'reset'],
+    ['generate-fields', mode === 'generate'],
+  ]) {
+    $(id).hidden = !active;
+    $(id).disabled = !active;
+  }
+  $('account-dialog-title').textContent =
+    mode === 'reset' ? 'Reset password' : 'Account recovery code';
+  $('account-submit').textContent =
+    mode === 'reset' ? 'Reset password' : 'Generate recovery code';
+  $('account-error').textContent = '';
+  form.hidden = mode === 'saved';
+  $('code-result').hidden = mode !== 'saved';
+  $('private-code').textContent = code;
+  if (!dialog.open) dialog.showModal();
+}
+$('forgot-password').onclick = () => showRecovery('reset');
+$('manage-recovery').onclick = () => showRecovery('generate');
+$('close-account-dialog').onclick = () => $('account-dialog').close();
+$('account-dialog').onclose = () => {
+  $('account-form').reset();
+  $('private-code').textContent = '';
+};
+$('account-form').onsubmit = async (event) => {
+  event.preventDefault();
+  const form = event.target;
+  const fields = Object.fromEntries(new FormData(form));
+  $('account-error').textContent = '';
+  $('account-submit').disabled = true;
+  try {
+    if (form.dataset.mode === 'reset') {
+      await api('/reset-password', 'POST', fields);
+      $('account-dialog').close();
+      setSignup(false);
+      $('auth-form').elements.email.value = fields.email.trim();
+      $('password').value = '';
+      $('auth-error').textContent =
+        'Password updated. Sign in, then generate a new recovery code.';
+      $('password').focus();
+    } else {
+      const result = await api('/recovery-code', 'POST', {
+        password: fields.current,
+      });
+      showRecovery('saved', result.recoveryCode);
+    }
+  } catch (error) {
+    $('account-error').textContent = error.message;
+  } finally {
+    $('account-submit').disabled = false;
+  }
 };
 $('auth-form').onsubmit = async (event) => {
   event.preventDefault();
   $('auth-error').textContent = '';
   $('auth-submit').disabled = true;
   try {
-    const user = await api(
-      signup ? '/signup' : '/login',
-      'POST',
-      Object.fromEntries(new FormData(event.target)),
-    );
+    const user = await api(signup ? '/signup' : '/login', 'POST', {
+      ...Object.fromEntries(new FormData(event.target)),
+      remember: $('remember-login').checked,
+    });
     event.target.reset();
-    await enter(user);
+    const { recoveryCode, ...account } = user;
+    await enter(account);
+    if (recoveryCode) showRecovery('saved', recoveryCode);
   } catch (error) {
     $('auth-error').textContent = error.message;
   } finally {
@@ -524,6 +623,8 @@ $('logout').onclick = async () => {
     recovery?.clear();
     recovery = null;
     signedIn = false;
+    activeUser = null;
+    setSignup(false);
     home();
     $('workspace').hidden = true;
     $('auth').hidden = false;
@@ -531,10 +632,28 @@ $('logout').onclick = async () => {
     notice(error);
   }
 };
+const menuToggle = $('sidebar-toggle');
+function mobileMenu(open) {
+  menuToggle.setAttribute('aria-expanded', String(open));
+  $('sidebar-body').classList.toggle('mobile-open', open);
+}
+menuToggle.onclick = () =>
+  mobileMenu(menuToggle.getAttribute('aria-expanded') !== 'true');
+$('sidebar-body').addEventListener('keydown', (event) => {
+  if (
+    event.key === 'Escape' &&
+    menuToggle.offsetWidth &&
+    menuToggle.getAttribute('aria-expanded') === 'true'
+  ) {
+    mobileMenu(false);
+    menuToggle.focus();
+  }
+});
 $('home').onclick = () => {
   if (!discard()) return;
   home();
   trash = false;
+  $('search').value = '';
   $('trash-view').textContent = 'Trash';
   $('project-filter').value = '';
   folderOptions();
@@ -580,11 +699,79 @@ function undoRedo(redo = false) {
   if (redo) replica.undo.redo();
   else replica.undo.undo();
   $('markdown').value = replica.text.toString();
+  writing.update($('markdown').value);
   status();
   cursors.render(replica);
   sendCursor();
   schedulePreview();
 }
+const formatting = setupFormatting({
+  input: $('markdown'),
+  currentReplica: () =>
+    ready && editing && canEdit() && !composing ? replica : null,
+  changed() {
+    if (writing.active) {
+      const input = $('markdown');
+      writing.update(input.value, {
+        anchor:
+          input.selectionDirection === 'backward'
+            ? input.selectionEnd
+            : input.selectionStart,
+        head:
+          input.selectionDirection === 'backward'
+            ? input.selectionStart
+            : input.selectionEnd,
+      });
+      writing.focus();
+    }
+    status();
+    cursors.render(replica);
+    sendCursor();
+    schedulePreview();
+  },
+  notice,
+});
+writing = createWritingEditor({
+  notice,
+  parent: $('writing-surface'),
+  input: $('markdown'),
+  undo: undoRedo,
+  wrap: (name) => formatting.toggle(name),
+  paste: (event) => formatting.paste(event),
+  selectionChanged() {
+    clearTimeout(cursorTimer);
+    cursorTimer = setTimeout(sendCursor, 80);
+  },
+  edit() {
+    if (!ready || !editing || !canEdit()) return;
+    editText();
+  },
+  composition(value) {
+    composing = value;
+    if (!value) {
+      for (const m of deferred) sync(m);
+      deferred = [];
+    }
+  },
+});
+$('editor-mode').onchange = () => {
+  const input = $('markdown'),
+    on = $('editor-mode').value === 'write';
+  writing.selectMode(on);
+  $('editor').classList.toggle('visual-writing', editing && on);
+  if (on) {
+    const back = input.selectionDirection === 'backward';
+    writing.update(input.value, {
+      anchor: back ? input.selectionEnd : input.selectionStart,
+      head: back ? input.selectionStart : input.selectionEnd,
+    });
+    writing.focus();
+    writing.showPeers(remotePeers, replica);
+  } else {
+    input.focus();
+    cursors.render(replica);
+  }
+};
 $('undo').onclick = () => undoRedo();
 $('redo').onclick = () => undoRedo(true);
 $('markdown').addEventListener('keydown', (event) => {
@@ -868,4 +1055,8 @@ const publicRoute = setupCommunity({
 if (!publicRoute)
   api('/me')
     .then(enter)
-    .catch(() => {});
+    .catch((error) => {
+      if (error.status !== 401)
+        $('auth-error').textContent =
+          'Could not load your workspace. Refresh to try again.';
+    });

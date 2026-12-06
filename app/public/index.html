@@ -2,6 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <meta name="editor-nonce" content="__EDITOR_NONCE__" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>MarkSync · A shared space for your ideas</title>
     <link rel="stylesheet" href="/style.css" />
@@ -51,6 +52,15 @@
               autocomplete="current-password"
             /><small>At least 12 characters.</small></label
           >
+          <label
+            ><span
+              ><input id="remember-login" type="checkbox" /> Keep me signed in
+              for 30 days</span
+            ></label
+          >
+          <button type="button" id="forgot-password" class="text-button">
+            Forgot password?
+          </button>
           <button type="submit" class="primary" id="auth-submit">
             Sign in →
           </button>
@@ -65,47 +75,135 @@
         </form>
       </section>
     </div>
+    <dialog id="account-dialog" aria-labelledby="account-dialog-title">
+      <h2 id="account-dialog-title">Reset password</h2>
+      <form id="account-form">
+        <fieldset id="reset-fields">
+          <label
+            >Email<input
+              type="email"
+              name="email"
+              required
+              autocomplete="username"
+              maxlength="254"
+          /></label>
+          <label
+            >Saved recovery code<input
+              name="code"
+              required
+              autocomplete="off"
+              spellcheck="false"
+              maxlength="64"
+          /></label>
+          <label
+            >New password<input
+              type="password"
+              name="password"
+              minlength="12"
+              maxlength="128"
+              required
+              autocomplete="new-password"
+          /></label>
+        </fieldset>
+        <fieldset id="generate-fields">
+          <p>Generating a new recovery code replaces your previous code.</p>
+          <label
+            >Current password<input
+              type="password"
+              name="current"
+              required
+              maxlength="128"
+              autocomplete="current-password"
+          /></label>
+        </fieldset>
+        <p id="account-error" role="alert"></p>
+        <button class="primary" id="account-submit">Reset password</button>
+      </form>
+      <section id="code-result" hidden>
+        <p>
+          Save this one-time code in your password manager. You will need it if
+          you forget your password.
+        </p>
+        <code id="private-code"></code>
+      </section>
+      <button type="button" id="close-account-dialog">Close</button>
+    </dialog>
     <div id="workspace" hidden>
-      <aside>
-        <a class="brand" href="/">m<span>MarkSync</span></a>
-        <p class="eyebrow">TEAM KNOWLEDGE SPACE</p>
-        <button id="home" class="nav-button">All documents</button>
-        <button class="primary" id="new-document">+ New document</button
-        ><label class="search-label"
-          >Find a document<input
-            id="search"
-            type="search"
-            placeholder="Search documents…"
-        /></label>
-        <div class="organise-actions">
-          <button id="new-project" class="text-button">+ Project</button
-          ><button id="new-folder" class="text-button" disabled>
-            + Folder
+      <aside aria-label="Workspace navigation">
+        <div class="sidebar-head">
+          <a class="brand" href="/">m<span>MarkSync</span></a>
+          <button
+            type="button"
+            id="sidebar-toggle"
+            aria-controls="sidebar-body"
+            aria-expanded="false"
+          >
+            Menu
           </button>
         </div>
-        <label class="search-label"
-          >Project<select id="project-filter">
-            <option value="">All documents</option>
-          </select></label
-        >
-        <label class="search-label"
-          >Folder<select id="folder-filter">
-            <option value="">All folders</option>
-          </select></label
-        >
-        <div class="organise-actions">
-          <button id="share-project" class="text-button" disabled>
-            Share project</button
-          ><button id="trash-view" class="text-button">Trash</button>
-        </div>
-        <p id="collection-label" class="collection-label">DOCUMENTS</p>
-        <nav id="documents" aria-label="Documents"></nav>
-        <button id="refresh-documents" class="text-button">
-          Refresh document list
-        </button>
-        <div class="sidebar-footer">
-          <span id="user-name"></span
-          ><button id="logout" class="text-button">Sign out</button>
+        <div id="sidebar-body">
+          <button class="primary" id="new-document">+ New document</button>
+          <div id="sidebar-search"></div>
+          <details class="sidebar-group">
+            <summary>Projects &amp; filters</summary>
+            <div class="sidebar-items">
+              <label class="search-label"
+                >Project<select id="project-filter">
+                  <option value="">All projects</option>
+                </select></label
+              >
+              <label class="search-label"
+                >Folder<select id="folder-filter">
+                  <option value="">All folders</option>
+                </select></label
+              >
+              <label class="search-label"
+                >Filter by title<input
+                  id="search"
+                  type="search"
+                  placeholder="Document title"
+              /></label>
+              <div class="organise-actions">
+                <button id="new-project" class="text-button">+ Project</button
+                ><button id="new-folder" class="text-button" disabled>
+                  + Folder
+                </button>
+              </div>
+              <button id="share-project" class="text-button" disabled>
+                Share project
+              </button>
+            </div>
+          </details>
+          <div class="document-list-head">
+            <button
+              id="home"
+              class="nav-button"
+              title="Show all documents and clear filters"
+            >
+              <span id="collection-label">Documents</span>
+            </button>
+            <button
+              id="refresh-documents"
+              class="text-button"
+              aria-label="Refresh document list"
+              title="Refresh document list"
+            ></button>
+          </div>
+          <nav id="documents" aria-label="Documents"></nav>
+          <details class="sidebar-group">
+            <summary>Library</summary>
+            <div class="sidebar-items" id="library-items">
+              <button id="trash-view" class="text-button">Trash</button>
+            </div>
+          </details>
+          <details class="sidebar-group account-group">
+            <summary>Account <small id="user-name"></small></summary>
+            <div class="sidebar-items" id="account-items">
+              <button id="manage-recovery" type="button" class="text-button">
+                Recovery code</button
+              ><button id="logout" class="text-button">Sign out</button>
+            </div>
+          </details>
         </div>
       </aside>
       <main>
@@ -196,7 +294,13 @@
             <div class="editor-grid">
               <section id="source-pane">
                 <div class="pane-heading">
-                  MARKDOWN <span>Plain text, clear thinking</span>
+                  <label
+                    >Editor
+                    <select id="editor-mode">
+                      <option value="write">Write</option>
+                      <option value="source">Markdown</option>
+                    </select></label
+                  >
                 </div>
                 <div class="collaboration-tools">
                   <button id="undo" disabled title="Undo your edit (Ctrl+Z)">
@@ -209,7 +313,66 @@
                     Redo</button
                   ><span id="cursor-users" aria-live="polite"></span>
                 </div>
-                <div class="cursor-editor">
+                <fieldset
+                  id="format-tools"
+                  aria-label="Text formatting"
+                  disabled
+                >
+                  <button
+                    type="button"
+                    data-wrap="bold"
+                    aria-label="Bold"
+                    title="Bold (Ctrl+B)"
+                  >
+                    <b>B</b></button
+                  ><button
+                    type="button"
+                    data-wrap="italic"
+                    aria-label="Italic"
+                    title="Italic (Ctrl+I)"
+                  >
+                    <i>I</i></button
+                  ><button
+                    type="button"
+                    data-wrap="highlight"
+                    aria-label="Highlight"
+                    title="Highlight"
+                  >
+                    <mark>ab</mark></button
+                  ><select aria-label="Font" data-format="font">
+                    <option value="">Font</option>
+                    <option value="serif">Serif</option>
+                    <option value="sans">Sans serif</option>
+                    <option value="mono">Monospace</option></select
+                  ><select aria-label="Font size" data-format="size">
+                    <option value="">Size</option>
+                    <option value="14">14 px</option>
+                    <option value="18">18 px</option>
+                    <option value="24">24 px</option>
+                    <option value="32">32 px</option></select
+                  ><select aria-label="Text colour" data-format="ink">
+                    <option value="">Colour</option>
+                    <option value="black">Black</option>
+                    <option value="blue">Blue</option>
+                    <option value="red">Red</option>
+                    <option value="green">Green</option>
+                    <option value="purple">Purple</option></select
+                  ><select aria-label="Insert shape" data-format="shape">
+                    <option value="">Shape</option>
+                    <option value="■">Square</option>
+                    <option value="●">Circle</option>
+                    <option value="▲">Triangle</option>
+                    <option value="◆">Diamond</option></select
+                  ><button id="insert-picture" type="button">Picture…</button
+                  ><input
+                    id="picture-file"
+                    hidden
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                  />
+                </fieldset>
+                <div id="writing-surface"></div>
+                <div class="cursor-editor" hidden>
                   <textarea
                     id="markdown"
                     aria-label="Markdown content"
