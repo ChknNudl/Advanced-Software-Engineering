@@ -622,7 +622,10 @@ test('Markdown renders structure while stripping executable HTML and unsafe link
   );
   assert.match(html, /<h1>Heading<\/h1>/);
   assert.match(html, /<strong>bold<\/strong>/);
-  assert.doesNotMatch(html, /<script|<img|onerror|href\s*=\s*["']?\s*javascript:/i);
+  assert.doesNotMatch(
+    html,
+    /<script|<img|onerror|href\s*=\s*["']?\s*javascript:/i,
+  );
   assert.match(
     renderMarkdown('- one\n- two\n\n```js\nconst x = 1;\n```'),
     /<ul>/,
