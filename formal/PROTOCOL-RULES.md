@@ -1,43 +1,64 @@
 # MarkSync sync protocol: plain-English rules
 
-Source for the TLA+ model in `MarkSyncProtocol.tla`. Write each rule from the code, not from memory, and cite the file/lines it comes from. Each rule should say: who acts, when it can happen, and what state changes.
+Source for the TLA+ model in `MarkSyncProtocol.tla`. Each rule is written from the code and cites the file/lines it comes from (paths relative to `app/`). Each rule says who acts, when it can happen, and what state changes.
 
 ## Participants and state
 
-<!-- Clients, server, what each one holds (clock, known operations, pending queue, connected flag, state vector). -->
+- **Clients** (browser tabs). Each holds a `Replica` (`public/collaboration.js:12-29`):
+  - `sequence`: a local counter, incremented once per local Yjs update → model `clock[c]`.
+  - the Y.Doc → model `known[c]`, the set of operations integrated.
+  - `pending`: a `Map<seq, update>` of unacknowledged local updates → model `pending[c]`, a set of `<<seq, ops>>` entries.
+  - socket open (`socket.readyState === OPEN`) → `connected[c]`; `ready` (`public/app.js:221`, set on the first `sync`) → `ready[c]`.
+- **Server** (`src/presence.ts`, `src/store.ts`). Holds the persisted Y.Doc (`documents.y_state`) → `known[Server]`, and for each socket a `Connection` whose `document` is set once a join succeeds → `joined[c]`.
+- **Network**: in-flight messages → `msgs`.
 
 ## Client rules
 
-<!--
-1. Local edit — public/collaboration.js:16-27
-2. Retry / batching of pending edits — public/collaboration.js:50-57
-3. Receiving an update with an ack — public/collaboration.js:59-61
-4. Heartbeat (retry pending, then resync) — public/app.js:217-229
-5. Reconnect with backoff — public/app.js:272-273
-6. Restoring the queue after a tab refresh — public/collaboration.js:136-181, public/app.js:450
--->
+1. **Local edit.** Only while `ready` and with edit access (`public/app.js:683-684`; undo/redo `public/app.js:696-697`; formatting toolbar `public/app.js:708-711` → `public/formatting.js:33-45`). The local Yjs update gets `seq = ++sequence` and is stored in `pending` (`public/collaboration.js:22-27`). → `Edit(c)`.
+2. **Send / batch pending.** When `ready` and the socket is open, `batch()` merges every pending entry into one entry keyed by the largest seq, replaces the map with that entry, and sends it as `update{seq, update}` (`public/collaboration.js:49-58`, `public/app.js:157-164`). Triggered 120 ms after an edit, on the first `sync`, and on every 3 s heartbeat. → `SendPending(c)`.
+3. **Receive sync.** Apply the update (idempotent Yjs merge), then delete *only* the pending entry whose key equals `ack` (`public/collaboration.js:59-62`). Set `ready = true` (`public/app.js:186-232`). → `ClientReceive(m)`.
+4. **Heartbeat** every 3 s (`public/app.js:247-259`): if not `ready`, resend `join`; if `ready`, send the batched pending update (if any) and then `resync{vector}`. → `RetryJoin(c)`, `SendPending(c)`, `Resync(c)`.
+5. **Reconnect with backoff.** On close: `ready = false`, editor read-only, pending kept in memory. Unless the close code is 1008, reconnect after 1 s, doubling to a maximum of 15 s (`public/app.js:286-307`). On open, send `join{vector}` (`public/app.js:244-246`). → `Disconnect(c)`, `Connect(c)`.
+6. **Restore after tab refresh.** `RecoveryStore` writes `{state, pending, sequence}` to sessionStorage, and `restore()` reinstates them (`public/collaboration.js:132-183`, `public/app.js:426-438, 489`). *Not yet modelled.*
 
 ## Server rules
 
-<!--
-1. Join: check access, reply with missing state — src/presence.ts:176-206, src/presence.ts:105
-2. Resync: reply with state the client lacks — src/presence.ts:209-230
-3. Update: check edit access, merge, persist, ack sender, send delta to peers — src/presence.ts:271-304, src/presence.ts:126-134
-4. Access removed / read-only: close the socket — src/presence.ts:95, src/presence.ts:280
--->
+1. **Join** (`src/presence.ts:174-207`): if the user has a role on the document, mark the connection as joined and reply `sync{update = state the client's vector lacks, ack = undefined}` (`src/presence.ts:84-122`). → `ServerSyncReply(m)` with type `join`.
+2. **Resync** (`src/presence.ts:208-231`): only for a joined connection; reply the same way. → `ServerSyncReply(m)` with type `resync`.
+3. **Update** (`src/presence.ts:270-305`): requires a joined connection and owner/edit role. `store.apply` merges and persists (`src/store.ts:116-131`). Then `changed()` (`src/presence.ts:123-136`) sends the sender `sync{delta, ack = seq}` and every other joined connection `sync{delta}`. → `ServerUpdate(m)`.
+4. **Access removed / read-only**: the server closes with 1008 (`src/presence.ts:94-95, 132-133, 275-281, 339-344`) and the client does not reconnect. *Not yet modelled* (all modelled clients are editors).
 
 ## Network assumptions
 
-<!-- Loss, duplication, reordering, socket closes at any time. -->
+- Any message may be lost (`Drop`).
+- Messages are delivered in any order. This over-approximates WebSocket's per-connection FIFO, which is sound for safety properties: every real behaviour is a model behaviour.
+- A socket can close at any time. Every in-flight message to or from that client is discarded (`Disconnect`).
+- Duplication is not modelled as a network fault, but the client's own retries put the same update on the wire repeatedly, so the server and peers do receive duplicates.
 
 ## Abstractions (what is not modelled)
 
-<!-- e.g. text replaced by <<client, clock>> tokens; timers become actions that can happen at any time; rate limits, size caps and cursors omitted. Say why each omission is safe. -->
+- **Text → causal tokens.** An operation is `<<client, seq>>`. A Yjs document is the set of operations integrated, so Yjs merge is set union: commutative, associative and idempotent. This relies on Yjs being a correct CRDT, which we take as given (we use the library; we did not write it).
+- **State vector → set of known ops.** This is more precise than a real Yjs vector (per-client max clock), but it yields the same "what you lack" diff, because Yjs only integrates each client's ops contiguously.
+- **Timers → actions enabled at any time.** Debounce, heartbeat and backoff delays are dropped. Removing timing only adds interleavings, which is sound for safety.
+- **Omitted, because they do not affect the sync safety properties:** rate limits (200 updates per 10 s), size caps, cursors/awareness, presence lists, titles/versions and ping/pong. Rate limits and size caps lead to a 1008 close, which falls under "access removed" above.
+- **One document.** Documents are independent; the server routes by `member.document`.
+- **Bounds.** `MaxClock` limits edits per client, and the `MsgBound` state constraint limits in-flight messages to 3.
 
 ## Invariants in English
 
-<!--
-- Monotonicity: ...
-- Convergence: ...
-- Acknowledged edits are never lost: ...
--->
+- **Monotonicity** (`Monotonicity`, `KnownMonotone`): a client's sequence counter never decreases, and no node ever loses an operation it has integrated.
+- **Acknowledged edits are never lost** (`AckedEditsDurable`): once an edit is no longer pending on its author, the server has persisted it. This is the property the seq/ack bookkeeping in `batch()`/`receive()` must ensure: deleting only `pending[ack]` is safe because a batch always becomes the highest key.
+- **Pending is well formed** (`PendingWellFormed`): pending holds only the client's own issued operations, all already in its local document.
+- **No phantom ops** (`NoPhantomOps`): any operation a client holds that it did not write came via the server.
+- **Convergence** (`Convergence`): two nodes that have integrated the same set of operations hold identical documents. Under the set abstraction this holds by construction (that is the CRDT guarantee). The stronger claim still to be modelled as a liveness property is eventual convergence: once edits stop and the network stops losing messages, every client's `known` equals the server's.
+
+## Model-checking status
+
+| Bounds | Result |
+|---|---|
+| 2 clients, MaxClock 2, ≤3 msgs | All invariants and properties hold. 4,356,767 distinct states, depth 45, about 20 s |
+| 3 clients, MaxClock 2 | Did not finish within 150 s. Needs symmetry reduction / a smaller message abstraction |
+
+Sanity check: changing `ClientReceive` to clear *all* pending entries on any sync makes TLC report an `AckedEditsDurable` violation (an ack-less sync arrives after an edit and the edit is silently dropped). The invariant does catch real faults.
+
+Next steps: tab-refresh restore, access revocation, eventual convergence as a liveness property with fairness, and scaling to 3 clients / MaxClock 5 (`SYMMETRY Permutations(Clients)` and/or bounding message types).
