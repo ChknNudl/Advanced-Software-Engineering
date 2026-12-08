@@ -1,6 +1,7 @@
 import { createWritingEditor } from './writing-editor.js';
 import { setupFormatting } from './formatting.js';
 import { setupWritingTools } from './writing-tools.js';
+import { setupSemanticAudit } from './semantic-audit.js';
 import { setupWorkspaceTools } from './workspace-tools.js';
 import { setupCommunity } from './community.js';
 import { Replica, RecoveryStore } from './collaboration.js';
@@ -1046,6 +1047,23 @@ const workspaceTools = setupWorkspaceTools({
 setupWritingTools({
   api,
   getContext: () => ({ current, saved: ready && !dirty && !pending.size }),
+});
+setupSemanticAudit({
+  api,
+  getContext: () => ({ current }),
+  notice,
+  onInjected: async (doc) => {
+    if (!current || current.id !== doc.id) return;
+    current.version = Math.max(current.version, doc.version);
+    current.markdown = doc.markdown;
+    if (!pending.size && replica) {
+      replica.replace(doc.markdown);
+      $('markdown').value = replica.text.toString();
+      writing?.update($('markdown').value);
+      await preview();
+    }
+    status();
+  },
 });
 const publicRoute = setupCommunity({
   api,

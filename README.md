@@ -146,3 +146,16 @@ On macOS/Linux: `CHAOS_SEED=20261104 CHAOS_RUNS=100 pnpm test:chaos`. Add `CHAOS
 `pnpm check` runs all local quality gates. GitHub Actions runs the chaos suite inside `checks` with seeds 20261104 and 11042026 (100 scenarios each). **The repository owner must require `checks` in the main-branch ruleset**; workflow execution alone does not enforce a merge gate.
 
 See [Task 2 design and demonstration](app/docs/TASK2.md), [AI debugging log](app/docs/TASK2-AI-LOG.md), and the [two-page submission report](app/output/pdf/marksync-task2-report.pdf). After peer review and successful CI, merge the PR, tag the final main commit, and email the tag, report and merged PR URL. Do not move the existing Task 1 tag.
+
+## Task 5: Semantic Auditor & Docker deployment
+
+MarkSync embeds a **Semantic Auditor** agent in the document editor (`#open-audit`) that inspects Markdown for exposed secrets/PII, missing ADR sections, and risky or non-inclusive wording using strict JSON Schema validation and idempotent Yjs CRDT injection.
+
+To run the containerised application from `app/`:
+
+```powershell
+cd app
+docker compose up -d --build
+```
+
+Visit **`http://localhost:3000`**. Optional `OPENAI_API_KEY` and `OPENAI_MODEL` variables can be set in the host shell before starting Compose without hardcoding secrets. See [Task 5 guide & Docker instructions](app/docs/TASK5.md), [Semantic Auditor contract](app/docs/TASK5-SEMANTIC-AUDITOR.md), and [Task 5 AI log](app/docs/TASK5-AI-LOG.md).

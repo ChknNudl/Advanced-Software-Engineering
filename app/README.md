@@ -144,3 +144,31 @@ On macOS/Linux: `CHAOS_SEED=20261104 CHAOS_RUNS=100 pnpm test:chaos`. Add `CHAOS
 `pnpm check` runs all local quality gates. GitHub Actions runs the chaos suite inside `checks` with seeds 20261104 and 11042026 (100 scenarios each). **The repository owner must require `checks` in the main-branch ruleset**; workflow execution alone does not enforce a merge gate.
 
 See [Task 2 design](docs/TASK2.md), [AI debugging log](docs/TASK2-AI-LOG.md), and [submission report](output/pdf/marksync-task2-report.pdf).
+
+## Task 5: Semantic Auditor & Docker Deployment
+
+MarkSync includes an embedded **Semantic Auditor** agent (`src/semantic-auditor.ts`) that inspects Markdown documents for exposed secrets/PII, missing ADR sections (`Context`, `Decision`, `Status`, `Consequences`), and risky or non-inclusive wording, returning schema-validated JSON (`validateAuditReport`) and applying findings idempotently into the Yjs document state (`injectAuditIntoYjs`).
+
+### Triggering the Semantic Auditor
+
+1. Sign in at `http://localhost:3000` and open any document.
+2. Click the **Semantic audit** flag button (`#open-audit`) in the document action bar.
+3. Click **Run semantic audit** inside the modal to inspect `overallSummary` and individual findings without modifying the document first.
+4. Click **Inject into document** to write the structured audit block into the collaborative Yjs state.
+
+When `OPENAI_API_KEY` and `OPENAI_MODEL` are configured in the environment, the server uses the OpenAI Responses API with strict JSON Schema output (`text.format` with `strict: true`); when unset, it uses a deterministic local evaluator matching the exact same schema and injection path.
+
+### Running with Docker
+
+From `app/` with Docker Desktop running:
+
+```powershell
+# Optional: pass OpenAI credentials from the host shell without hardcoding secrets
+$env:OPENAI_API_KEY = 'your-api-key-here'$env:OPENAI_MODEL = 'gpt-model-here'
+
+docker compose up -d --build
+```
+
+Open **`http://localhost:3000`**. SQLite data persists in the named Docker volume `marksync-data` (`/app/data/marksync.sqlite`) separately from local `app/data/` files[cite: 2]. Stop the container with `docker compose down` (omit `-v` to preserve the volume).
+
+See [Task 5 guide & Docker instructions](docs/TASK5.md), [Semantic Auditor design & schema](docs/TASK5-SEMANTIC-AUDITOR.md), and [Task 5 AI engineering log](docs/TASK5-AI-LOG.md).
