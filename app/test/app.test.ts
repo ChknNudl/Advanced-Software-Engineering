@@ -1569,3 +1569,135 @@ test('formatting keeps supported styles and embedded raster images in Markdown p
     /<img/,
   );
 });
+
+test('semantic auditor local mode, provider consent/ownership, and Yjs injection without clobbering edits', async () => {
+  let providerCalls = 0;
+  const mockRequest: typeof fetch = async () => {
+    ++providerCalls;
+    return new Response(
+      JSON.stringify({
+        status: 'completed',
+        output: [
+          {
+            type: 'message',
+            content: [
+              {
+                type: 'output_text',
+                text: JSON.stringify({
+                  overallSummary: 'Provider audit found one ADR gap.',
+                  findings: [
+                    {
+                      category: 'missing_adr_section',
+                      severity: 'medium',
+                      summary: 'Missing Consequences section.',
+                      recommendation: 'Document trade-offs and consequences.',
+                    },
+                  ],
+                }),
+              },
+            ],
+          },
+        ],
+      }),
+      { status: 200 },
+    );
+  };
+
+  const f = await fixture({
+    assistant: {
+      key: 'test-only-key',
+      model: 'test-model',
+      request: mockRequest,
+    },
+  });
+  try {
+    const owner = await f.signup('AuditOwner');
+    const editor = await f.signup('AuditEditor');
+    const created = await f.request(
+      '/documents',
+      'POST',
+      { title: 'ADR Draft', markdown: '# ADR\n\nContext only.' },
+      owner,
+    );
+    assert.equal(created.status, 201);
+    const doc = await created.json();
+    f.grant(doc.id, editor, 'edit');
+
+    // External provider mode requires owner and explicit consent: true
+    assert.equal(
+      (
+        await f.request(
+          `/documents/${doc.id}/audit`,
+          'POST',
+          { markdown: doc.markdown, consent: true },
+          editor,
+        )
+      ).status,
+      403,
+    );
+    assert.equal(
+      (
+        await f.request(
+          `/documents/${doc.id}/audit`,
+          'POST',
+          { markdown: doc.markdown, consent: false },
+          owner,
+        )
+      ).status,
+      400,
+    );
+    assert.equal(providerCalls, 0);
+
+    const auditRes = await f.request(
+      `/documents/${doc.id}/audit`,
+      'POST',
+      { markdown: doc.markdown, consent: true },
+      owner,
+    );
+    assert.equal(auditRes.status, 200);
+    const auditBody = await auditRes.json();
+    assert.equal(auditBody.mode, 'llm');
+    assert.equal(providerCalls, 1);
+
+    // Simulate a concurrent Yjs edit before injection completes
+    const live = f.store.state(doc.id);
+    const beforeDoc = new Y.Doc();
+    Y.applyUpdate(beforeDoc, Y.encodeStateAsUpdate(live));
+    live
+      .getText('markdown')
+      .insert(live.getText('markdown').length, '\nExtra note.');
+    const delta = Y.encodeStateAsUpdate(live, Y.encodeStateVector(beforeDoc));
+    f.store.apply(doc.id, delta);
+    beforeDoc.destroy();
+    live.destroy();
+
+    const injectRes = await f.request(
+      `/documents/${doc.id}/audit/inject`,
+      'POST',
+      { report: auditBody.report },
+      owner,
+    );
+    assert.equal(injectRes.status, 201);
+    const updatedMarkdown = f.store.document(doc.id)!.markdown;
+    assert.match(updatedMarkdown, /Extra note\./);
+    assert.match(updatedMarkdown, /<!-- semantic-audit:start -->/);
+    assert.match(updatedMarkdown, /Missing Consequences section\./);
+
+    // Reject malformed audit markers
+    f.store.save(
+      doc.id,
+      'ADR Draft',
+      `${updatedMarkdown}\n<!-- semantic-audit:start -->`,
+      f.store.document(doc.id)!.version,
+    );
+    const badInject = await f.request(
+      `/documents/${doc.id}/audit/inject`,
+      'POST',
+      { report: auditBody.report },
+      owner,
+    );
+    assert.equal(badInject.status, 400);
+  } finally {
+    await f.cleanup();
+  }
+});

@@ -32,6 +32,11 @@ const VALID_SEVERITIES = new Set<AuditSeverity>(['high', 'medium', 'low']);
 const AUDIT_START = '<!-- semantic-audit:start -->';
 const AUDIT_END = '<!-- semantic-audit:end -->';
 
+const MAX_SUMMARY_LENGTH = 240;
+const MAX_FINDINGS = 10;
+const MAX_FINDING_SUMMARY_LENGTH = 160;
+const MAX_RECOMMENDATION_LENGTH = 240;
+
 function boundText(value: unknown, min: number, max: number): string | null {
   if (typeof value !== 'string') return null;
   const trimmed = value.trim();
@@ -47,10 +52,11 @@ export function validateAuditReport(raw: unknown): AuditReport | null {
     if (!allowedKeys.has(key)) return null;
   }
 
-  const overallSummary = boundText(obj.overallSummary, 1, 240);
+  const overallSummary = boundText(obj.overallSummary, 1, MAX_SUMMARY_LENGTH);
   if (!overallSummary) return null;
 
-  if (!Array.isArray(obj.findings) || obj.findings.length > 10) return null;
+  if (!Array.isArray(obj.findings) || obj.findings.length > MAX_FINDINGS)
+    return null;
 
   const findings: AuditFinding[] = [];
   const findingKeys = new Set([
@@ -78,8 +84,12 @@ export function validateAuditReport(raw: unknown): AuditReport | null {
     ) {
       return null;
     }
-    const summary = boundText(f.summary, 1, 160);
-    const recommendation = boundText(f.recommendation, 1, 240);
+    const summary = boundText(f.summary, 1, MAX_FINDING_SUMMARY_LENGTH);
+    const recommendation = boundText(
+      f.recommendation,
+      1,
+      MAX_RECOMMENDATION_LENGTH,
+    );
     if (!summary || !recommendation) return null;
 
     findings.push({
@@ -192,10 +202,13 @@ export async function runSemanticAudit(
               additionalProperties: false,
               required: ['overallSummary', 'findings'],
               properties: {
-                overallSummary: { type: 'string', maxLength: 500 },
+                overallSummary: {
+                  type: 'string',
+                  maxLength: MAX_SUMMARY_LENGTH,
+                },
                 findings: {
                   type: 'array',
-                  maxItems: 10,
+                  maxItems: MAX_FINDINGS,
                   items: {
                     type: 'object',
                     additionalProperties: false,
@@ -218,8 +231,14 @@ export async function runSemanticAudit(
                         type: 'string',
                         enum: ['high', 'medium', 'low'],
                       },
-                      summary: { type: 'string', maxLength: 300 },
-                      recommendation: { type: 'string', maxLength: 300 },
+                      summary: {
+                        type: 'string',
+                        maxLength: MAX_FINDING_SUMMARY_LENGTH,
+                      },
+                      recommendation: {
+                        type: 'string',
+                        maxLength: MAX_RECOMMENDATION_LENGTH,
+                      },
                     },
                   },
                 },
@@ -360,9 +379,29 @@ export function injectAuditIntoYjs(
     const beforeDoc = new Y.Doc();
     Y.applyUpdate(beforeDoc, Y.encodeStateAsUpdate(y));
 
+    let prefix = 0;
+    while (
+      prefix < current.length &&
+      prefix < nextMarkdown.length &&
+      current.charCodeAt(prefix) === nextMarkdown.charCodeAt(prefix)
+    ) {
+      prefix++;
+    }
+    let suffix = 0;
+    while (
+      suffix < current.length - prefix &&
+      suffix < nextMarkdown.length - prefix &&
+      current.charCodeAt(current.length - 1 - suffix) ===
+        nextMarkdown.charCodeAt(nextMarkdown.length - 1 - suffix)
+    ) {
+      suffix++;
+    }
+    const deleteLen = current.length - prefix - suffix;
+    const insertText = nextMarkdown.slice(prefix, nextMarkdown.length - suffix);
+
     y.transact(() => {
-      text.delete(0, text.length);
-      text.insert(0, nextMarkdown);
+      if (deleteLen > 0) text.delete(prefix, deleteLen);
+      if (insertText.length > 0) text.insert(prefix, insertText);
     });
 
     const afterState = Y.encodeStateAsUpdate(y);
@@ -387,7 +426,7 @@ export function injectAuditIntoYjs(
 export function attachSemanticAuditor(
   app: Express,
   store: ReturnType<typeof createStore>,
-  onChanged: (documentId: number) => void,
+  onChanged: (documentId: number, delta?: Uint8Array) => void,
   config: AssistantConfig = {},
 ) {
   const auditLimit = rateLimit({
@@ -485,7 +524,7 @@ export function attachSemanticAuditor(
       return;
     }
 
-    onChanged(id);
+    onChanged(id, injected.delta);
     const { y_state: _state, ...safe } = injected.doc;
     void _state;
     res.status(201).json({

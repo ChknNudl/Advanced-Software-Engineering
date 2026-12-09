@@ -338,7 +338,8 @@ export function createApplication(
   attachSemanticAuditor(
     app,
     store,
-    (documentId) => presence.changed(documentId),
+    (documentId, delta) =>
+      presence.changed(documentId, undefined, undefined, delta),
     assistantConfig,
   );
   app.get('/api/documents/:id', (req, res) => {

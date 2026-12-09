@@ -26,7 +26,8 @@ let ready = false,
   deferred = [];
 let pending = new Map();
 let writing,
-  remotePeers = [];
+  remotePeers = [],
+  semanticAudit;
 const cursors = new CursorLayer($('markdown'));
 let invitation = new URLSearchParams(location.hash.slice(1)).get('invite');
 let shareTarget, creating, activeUser;
@@ -402,6 +403,7 @@ async function openDocument(id) {
   const doc = await api(`/documents/${id}`);
   if (seq !== openSequence) return;
   stopSocket();
+  semanticAudit?.reset();
   current = doc;
   titleDirty = false;
   dirty = false;
@@ -1048,7 +1050,7 @@ setupWritingTools({
   api,
   getContext: () => ({ current, saved: ready && !dirty && !pending.size }),
 });
-setupSemanticAudit({
+semanticAudit = setupSemanticAudit({
   api,
   getContext: () => ({ current }),
   notice,
@@ -1056,13 +1058,12 @@ setupSemanticAudit({
     if (!current || current.id !== doc.id) return;
     current.version = Math.max(current.version, doc.version);
     current.markdown = doc.markdown;
-    if (replica) {
-      if (!pending.size) {
-        replica.replace(doc.markdown);
-      }
+    if (replica && !pending.size) {
       const nextText = replica.text.toString();
-      $('markdown').value = nextText;
-      writing?.update(nextText);
+      if ($('markdown').value !== nextText) {
+        $('markdown').value = nextText;
+        writing?.update(nextText);
+      }
       await preview();
     }
     status();

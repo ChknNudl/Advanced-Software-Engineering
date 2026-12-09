@@ -19,14 +19,26 @@ export function setupSemanticAudit({ api, getContext, onInjected, notice }) {
   let target,
     version,
     latestReport = null,
+    auditedMarkdown = null,
+    auditedDocId = null,
     running = false,
     epoch = 0;
+
+  const currentMarkdown = (ctx) =>
+    $('markdown')?.value ?? ctx.current?.markdown ?? '';
+
+  const isStale = (ctx) =>
+    !latestReport ||
+    !ctx.current ||
+    ctx.current.id !== auditedDocId ||
+    currentMarkdown(ctx) !== auditedMarkdown;
 
   const canInject = () => {
     const ctx = getContext();
     return Boolean(
       !running &&
       latestReport &&
+      !isStale(ctx) &&
       ctx.current &&
       ctx.current.id === target &&
       ['owner', 'edit'].includes(ctx.current.role),
@@ -59,6 +71,28 @@ export function setupSemanticAudit({ api, getContext, onInjected, notice }) {
     }
   };
 
+  const reset = () => {
+    ++epoch;
+    target = undefined;
+    version = undefined;
+    latestReport = null;
+    auditedMarkdown = null;
+    auditedDocId = null;
+    if ($('audit-consent')) $('audit-consent').checked = false;
+    $('audit-summary').textContent = '';
+    $('audit-error').textContent = '';
+    $('audit-findings').replaceChildren();
+    syncButtons();
+  };
+
+  $('markdown')?.addEventListener('input', () => {
+    if (latestReport && isStale(getContext())) {
+      $('audit-status').textContent =
+        'Document changed since this audit ran. Run the semantic audit again before injecting.';
+      syncButtons();
+    }
+  });
+
   $('audit-close').onclick = () => $('audit-dialog').close();
   $('audit-dialog').addEventListener('close', () => {
     ++epoch;
@@ -71,6 +105,9 @@ export function setupSemanticAudit({ api, getContext, onInjected, notice }) {
     target = ctx.current.id;
     version = ctx.current.version;
     latestReport = null;
+    auditedMarkdown = null;
+    auditedDocId = null;
+    if ($('audit-consent')) $('audit-consent').checked = false;
     $('audit-context').textContent =
       `${ctx.current.title} · saved version ${version}`;
     $('audit-status').textContent =
@@ -88,11 +125,13 @@ export function setupSemanticAudit({ api, getContext, onInjected, notice }) {
     running = true;
     const token = epoch;
     latestReport = null;
+    auditedMarkdown = null;
+    auditedDocId = null;
     syncButtons();
     $('audit-error').textContent = '';
     $('audit-status').textContent = 'Running semantic audit…';
     try {
-      const markdown = $('markdown')?.value ?? ctx.current.markdown;
+      const markdown = currentMarkdown(ctx);
       const consent = Boolean($('audit-consent')?.checked);
       const result = await api(`/documents/${ctx.current.id}/audit`, 'POST', {
         markdown,
@@ -100,6 +139,8 @@ export function setupSemanticAudit({ api, getContext, onInjected, notice }) {
       });
       if (token !== epoch) return;
       latestReport = result.report;
+      auditedMarkdown = markdown;
+      auditedDocId = ctx.current.id;
       $('audit-status').textContent =
         result.mode === 'llm'
           ? 'Audit complete via configured LLM. Review findings below.'
@@ -119,6 +160,12 @@ export function setupSemanticAudit({ api, getContext, onInjected, notice }) {
   $('audit-inject').onclick = async () => {
     const ctx = getContext();
     if (!ctx.current || !latestReport) return;
+    if (isStale(ctx)) {
+      $('audit-status').textContent =
+        'Document changed since this audit ran. Run the semantic audit again before injecting.';
+      syncButtons();
+      return;
+    }
     const token = epoch;
     $('audit-run').disabled = true;
     $('audit-inject').disabled = true;
@@ -132,6 +179,9 @@ export function setupSemanticAudit({ api, getContext, onInjected, notice }) {
         { report: latestReport },
       );
       if (token !== epoch) return;
+      latestReport = null;
+      auditedMarkdown = null;
+      auditedDocId = null;
       $('audit-status').textContent = 'Injected into document via Yjs state.';
       if (onInjected) await onInjected(result.document);
     } catch (error) {
@@ -143,4 +193,6 @@ export function setupSemanticAudit({ api, getContext, onInjected, notice }) {
       if (token === epoch) syncButtons();
     }
   };
+
+  return { reset };
 }
