@@ -119,10 +119,14 @@ export function createStore(path: string) {
       const y = this.state(id);
       try {
         const before = Y.encodeStateAsUpdate(y);
-        const votesBefore = JSON.stringify(y.getMap('polls').toJSON());
+        // Any change inside the polls map, even one that leaves the values the
+        // same, means the client tried to write votes directly.
+        const touched = { votes: false };
+        y.getMap('polls').observeDeep(() => {
+          touched.votes = true;
+        });
         Y.applyUpdate(y, update);
-        // Votes may only change through vote(); reject updates that touch them.
-        if (JSON.stringify(y.getMap('polls').toJSON()) !== votesBefore)
+        if (touched.votes)
           throw new Error(
             'Votes can only be changed through the vote message.',
           );
@@ -161,13 +165,18 @@ export function createStore(path: string) {
       try {
         const before = Y.encodeStateVector(y);
         const key = String(user);
-        const polls = y.getMap<Y.Map<number>>('polls');
-        const existing = polls.get(pollId);
-        if (existing?.get(key) === option)
+        const polls = y.getMap<unknown>('polls');
+        const current = polls.get(pollId);
+        if (current instanceof Y.Map && current.get(key) === option)
           return Y.encodeStateAsUpdate(y, before); // unchanged: nothing to store
         y.transact(() => {
-          const votes = existing ?? new Y.Map<number>();
-          if (!existing) polls.set(pollId, votes);
+          // A missing entry, or one that is not a Y.Map, starts a fresh map.
+          let votes =
+            current instanceof Y.Map ? (current as Y.Map<number>) : undefined;
+          if (!votes) {
+            votes = new Y.Map<number>();
+            polls.set(pollId, votes);
+          }
           votes.set(key, option);
         });
         const state = Y.encodeStateAsUpdate(y);

@@ -100,7 +100,7 @@ export function pollPlugin(md: Md): void {
       if (token.type !== 'pollBlock') continue;
       const poll = token.meta as PollData;
       const hash = createHash('sha256')
-        .update(poll.question)
+        .update(JSON.stringify([poll.question, poll.options]))
         .digest('hex')
         .slice(0, 12);
       const count = (seen.get(hash) ?? 0) + 1;
