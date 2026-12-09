@@ -19,11 +19,13 @@ export function setupSemanticAudit({ api, getContext, onInjected, notice }) {
   let target,
     version,
     latestReport = null,
+    running = false,
     epoch = 0;
 
   const canInject = () => {
     const ctx = getContext();
     return Boolean(
+      !running &&
       latestReport &&
       ctx.current &&
       ctx.current.id === target &&
@@ -33,7 +35,7 @@ export function setupSemanticAudit({ api, getContext, onInjected, notice }) {
 
   const syncButtons = () => {
     const ctx = getContext();
-    $('audit-run').disabled = !ctx.current;
+    $('audit-run').disabled = running || !ctx.current;
     $('audit-inject').disabled = !canInject();
   };
 
@@ -82,7 +84,8 @@ export function setupSemanticAudit({ api, getContext, onInjected, notice }) {
 
   $('audit-run').onclick = async () => {
     const ctx = getContext();
-    if (!ctx.current) return;
+    if (!ctx.current || running) return;
+    running = true;
     const token = epoch;
     latestReport = null;
     syncButtons();
@@ -92,6 +95,7 @@ export function setupSemanticAudit({ api, getContext, onInjected, notice }) {
       const markdown = $('markdown')?.value ?? ctx.current.markdown;
       const result = await api(`/documents/${ctx.current.id}/audit`, 'POST', {
         markdown,
+        consent: true,
       });
       if (token !== epoch) return;
       latestReport = result.report;
@@ -106,6 +110,7 @@ export function setupSemanticAudit({ api, getContext, onInjected, notice }) {
         $('audit-error').textContent = error.message;
       }
     } finally {
+      running = false;
       if (token === epoch) syncButtons();
     }
   };

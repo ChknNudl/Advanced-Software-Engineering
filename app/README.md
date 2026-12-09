@@ -164,7 +164,8 @@ From `app/` with Docker Desktop running:
 
 ```powershell
 # Optional: pass OpenAI credentials from the host shell without hardcoding secrets
-$env:OPENAI_API_KEY = 'your-api-key-here'$env:OPENAI_MODEL = 'gpt-model-here'
+$env:OPENAI_API_KEY = 'your-api-key-here'
+$env:OPENAI_MODEL = 'gpt-model-here'
 
 docker compose up -d --build
 ```

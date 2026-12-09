@@ -1056,10 +1056,13 @@ setupSemanticAudit({
     if (!current || current.id !== doc.id) return;
     current.version = Math.max(current.version, doc.version);
     current.markdown = doc.markdown;
-    if (!pending.size && replica) {
-      replica.replace(doc.markdown);
-      $('markdown').value = replica.text.toString();
-      writing?.update($('markdown').value);
+    if (replica) {
+      if (!pending.size) {
+        replica.replace(doc.markdown);
+      }
+      const nextText = replica.text.toString();
+      $('markdown').value = nextText;
+      writing?.update(nextText);
       await preview();
     }
     status();

@@ -97,11 +97,16 @@ function localFallbackAudit(markdown: string): AuditReport {
   const findings: AuditFinding[] = [];
   const lower = markdown.toLowerCase();
 
+  const hasLikelyEmail =
+    /(?:^|[\s<("'])[a-z0-9._%+-]{1,64}@[a-z0-9-]{1,63}(?:\.[a-z0-9-]{1,63}){1,6}(?:$|[\s>)"',;:])/i.test(
+      markdown,
+    );
+
   if (
-    /api[_-]?key|secret|password|token|bearer\s+[a-z0-9._-]{8,}|-----begin .*private key-----/i.test(
+    /api[_-]?key|secret|password|token|bearer\s+[a-z0-9._-]{8,64}|-----begin [a-z0-9 -]{1,40}private key-----/i.test(
       markdown,
     ) ||
-    /[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i.test(markdown)
+    hasLikelyEmail
   ) {
     findings.push({
       category: 'secret_or_pii',
@@ -307,14 +312,41 @@ export function injectAuditIntoYjs(
     const text = y.getText('markdown');
     const current = text.toString();
     const block = formatAuditMarkdown(report);
-    const startIdx = current.indexOf(AUDIT_START);
-    const endIdx = startIdx === -1 ? -1 : current.indexOf(AUDIT_END, startIdx);
+    const firstStart = current.indexOf(AUDIT_START);
+    const secondStart =
+      firstStart === -1
+        ? -1
+        : current.indexOf(AUDIT_START, firstStart + AUDIT_START.length);
+    const firstEnd = current.indexOf(AUDIT_END);
+    const secondEnd =
+      firstEnd === -1
+        ? -1
+        : current.indexOf(AUDIT_END, firstEnd + AUDIT_END.length);
+
+    if (secondStart !== -1 || secondEnd !== -1) {
+      return {
+        ok: false as const,
+        error:
+          'Multiple semantic audit blocks found; resolve duplicate markers before injecting.',
+      };
+    }
+
+    if (
+      (firstStart === -1) !== (firstEnd === -1) ||
+      (firstStart !== -1 && firstEnd < firstStart)
+    ) {
+      return {
+        ok: false as const,
+        error:
+          'Malformed semantic audit markers found; fix or remove partial markers before injecting.',
+      };
+    }
 
     let nextMarkdown: string;
-    if (startIdx !== -1 && endIdx !== -1) {
-      const replaceEnd = endIdx + AUDIT_END.length;
+    if (firstStart !== -1 && firstEnd !== -1) {
+      const replaceEnd = firstEnd + AUDIT_END.length;
       nextMarkdown =
-        current.slice(0, startIdx) + block + current.slice(replaceEnd);
+        current.slice(0, firstStart) + block + current.slice(replaceEnd);
     } else {
       const sep =
         current.endsWith('\n') || current.length === 0 ? '\n' : '\n\n';
@@ -380,6 +412,21 @@ export function attachSemanticAuditor(
       res.status(404).json({ error: 'Document not found.' });
       return;
     }
+    const usesProvider = Boolean(config.key && config.model);
+    if (usesProvider && !store.owner('document', id, userId)) {
+      res.status(403).json({
+        error: 'Document owner access is required for external AI audit.',
+      });
+      return;
+    }
+    if (usesProvider && req.body?.consent !== true) {
+      res.status(400).json({
+        error:
+          'Explicit consent is required to send document content to an external AI provider.',
+      });
+      return;
+    }
+
     const markdown =
       typeof req.body?.markdown === 'string' ? req.body.markdown : doc.markdown;
     if (markdown.length > 100000) {
