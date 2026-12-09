@@ -193,23 +193,55 @@ function findAuditBlockRange(
   const starts: number[] = [];
   const ends: number[] = [];
 
+  let listIndent: number | null = null;
+
   for (const rawLine of lines) {
     const line = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine;
     const lineStart = offset;
     offset += rawLine.length + 1;
 
-    const fenceMatch = line.match(/^\s{0,3}(`{3,}|~{3,})/);
+    const listMatch = line.match(/^(\s{0,3}(?:[-*+]|\d+[.)])\s+)/);
+    const contentLine = listMatch ? line.slice(listMatch[1].length) : line;
+    const currentListIndent = listMatch ? listMatch[1].length : null;
+
+    if (
+      fenceChar === null &&
+      listIndent !== null &&
+      line.trim().length > 0 &&
+      !listMatch
+    ) {
+      const leadingSpaces = line.match(/^\s*/)?.[0].length ?? 0;
+      if (leadingSpaces < listIndent) {
+        listIndent = null;
+      }
+    }
+
+    const fenceCandidate =
+      !fenceChar && listMatch
+        ? contentLine
+        : fenceChar !== null && listIndent !== null
+          ? line.slice(Math.min(line.length, listIndent))
+          : line;
+
+    const fenceMatch = fenceCandidate.match(/^\s{0,3}(`{3,}|~{3,})/);
     if (!fenceChar) {
       if (fenceMatch) {
         fenceChar = fenceMatch[1][0] as '`' | '~';
         fenceLen = fenceMatch[1].length;
+        if (listMatch) {
+          listIndent = currentListIndent;
+        }
         continue;
+      }
+      if (listMatch) {
+        listIndent = currentListIndent;
       }
     } else {
       const closeRegex = new RegExp(`^\\s{0,3}${fenceChar}{${fenceLen},}\\s*$`);
-      if (closeRegex.test(line)) {
+      if (closeRegex.test(fenceCandidate)) {
         fenceChar = null;
         fenceLen = 0;
+        listIndent = null;
       }
       continue;
     }

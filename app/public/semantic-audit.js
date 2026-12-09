@@ -23,6 +23,7 @@ export function setupSemanticAudit({ api, getContext, onInjected, notice }) {
     auditedDocId = null,
     auditedHash = null,
     running = false,
+    injecting = false,
     epoch = 0;
 
   const currentMarkdown = (ctx) =>
@@ -38,6 +39,7 @@ export function setupSemanticAudit({ api, getContext, onInjected, notice }) {
     const ctx = getContext();
     return Boolean(
       !running &&
+      !injecting &&
       latestReport &&
       !isStale(ctx) &&
       ctx.ready !== false &&
@@ -50,7 +52,7 @@ export function setupSemanticAudit({ api, getContext, onInjected, notice }) {
 
   const syncButtons = () => {
     const ctx = getContext();
-    $('audit-run').disabled = running || !ctx.current;
+    $('audit-run').disabled = running || injecting || !ctx.current;
     $('audit-inject').disabled = !canInject();
   };
 
@@ -180,9 +182,9 @@ export function setupSemanticAudit({ api, getContext, onInjected, notice }) {
       syncButtons();
       return;
     }
+    injecting = true;
     const token = epoch;
-    $('audit-run').disabled = true;
-    $('audit-inject').disabled = true;
+    syncButtons();
     $('audit-error').textContent = '';
     $('audit-status').textContent =
       'Injecting validated audit notes into document…';
@@ -205,6 +207,7 @@ export function setupSemanticAudit({ api, getContext, onInjected, notice }) {
         $('audit-error').textContent = error.message;
       }
     } finally {
+      injecting = false;
       if (token === epoch) syncButtons();
     }
   };
