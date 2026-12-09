@@ -83,6 +83,7 @@ function status() {
   $('connection-state').classList.toggle('connection-paused', !ready);
   $('undo').disabled = !ready || !editing || !replica?.undo.canUndo();
   $('redo').disabled = !ready || !editing || !replica?.undo.canRedo();
+  semanticAudit?.refresh();
   persistRecovery();
 }
 function setEditing(value) {

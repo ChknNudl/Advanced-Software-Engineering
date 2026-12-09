@@ -232,6 +232,13 @@ function findAuditBlockRange(
   }
 
   if (starts.length === 0 && ends.length === 0) {
+    if (fenceChar !== null) {
+      return {
+        ok: false,
+        error:
+          'Cannot inject semantic audit inside an unclosed code fence; close the code block first.',
+      };
+    }
     return { ok: true, range: null };
   }
   if (starts.length > 1 || ends.length > 1) {

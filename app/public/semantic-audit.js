@@ -209,5 +209,9 @@ export function setupSemanticAudit({ api, getContext, onInjected, notice }) {
     }
   };
 
-  return { reset };
+  const refresh = () => {
+    syncButtons();
+  };
+
+  return { reset, refresh };
 }
