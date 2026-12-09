@@ -59,3 +59,23 @@ test('poll markup survives the sanitiser, unsafe markup does not', () => {
   );
   assert(!unsafe.includes('<img'));
 });
+
+test('a poll in a list item does not swallow neighbouring list items', () => {
+  const source =
+    '- :::poll "Q"\n  - A\n  - B\n- Next item\n- Another item\n:::';
+  assert.equal(polls(source).length, 0);
+  const html = md.render(source);
+  assert(!html.includes('class="poll"'));
+  assert(html.includes('Next item'));
+  assert(html.includes('Another item'));
+});
+
+test('a closed poll in a list item works and leaves siblings alone', () => {
+  const source = '- Before\n- :::poll "Q"\n  - A\n  - B\n  :::\n- After';
+  const found = polls(source);
+  assert.equal(found.length, 1);
+  assert.deepEqual(found[0].meta?.options, ['A', 'B']);
+  const html = md.render(source);
+  assert(html.includes('Before'));
+  assert(html.includes('After'));
+});

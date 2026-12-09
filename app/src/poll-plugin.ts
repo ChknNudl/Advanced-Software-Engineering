@@ -55,6 +55,7 @@ export function pollPlugin(md: Md): void {
       const options: string[] = [];
       let line = startLine + 1;
       for (; line < endLine; line++) {
+        if (state.sCount[line] < state.blkIndent) return false;
         const text = read(line);
         if (text === CLOSE) break;
         if (!text.startsWith('- ')) return false;
