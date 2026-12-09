@@ -24,7 +24,7 @@ export function renderMarkdown(markdown: string): string {
       code: ['class'],
       span: ['class'],
       img: ['src', 'alt'],
-      div: ['class'],
+      div: ['class', 'data-poll-id'],
       p: ['class'],
       ol: ['class'],
     },
