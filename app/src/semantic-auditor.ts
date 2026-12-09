@@ -131,9 +131,15 @@ function localFallbackAudit(markdown: string): AuditReport {
 
   if (/\badr\b|architecture decision/i.test(markdown)) {
     const required = ['context', 'decision', 'status', 'consequences'];
+    const headings = markdown
+      .split(/\r?\n/)
+      .filter((line) => /^\s{0,3}#{1,6}\s+/.test(line))
+      .join('\n')
+      .toLowerCase();
     const missing = required.filter(
-      (section) => !new RegExp(`\\b${section}\\b`, 'i').test(lower),
+      (section) => !new RegExp(`\\b${section}\\b`, 'i').test(headings),
     );
+    void lower;
     if (missing.length > 0) {
       findings.push({
         category: 'missing_adr_section',
@@ -172,14 +178,85 @@ function localFallbackAudit(markdown: string): AuditReport {
   };
 }
 
+interface AuditBlockRange {
+  start: number;
+  end: number;
+}
+
+function findAuditBlockRange(
+  markdown: string,
+): { ok: true; range: AuditBlockRange | null } | { ok: false; error: string } {
+  const lines = markdown.split('\n');
+  let fenceChar: '`' | '~' | null = null;
+  let fenceLen = 0;
+  let offset = 0;
+  const starts: number[] = [];
+  const ends: number[] = [];
+
+  for (const rawLine of lines) {
+    const line = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine;
+    const lineStart = offset;
+    offset += rawLine.length + 1;
+
+    const fenceMatch = line.match(/^\s{0,3}(`{3,}|~{3,})/);
+    if (!fenceChar) {
+      if (fenceMatch) {
+        fenceChar = fenceMatch[1][0] as '`' | '~';
+        fenceLen = fenceMatch[1].length;
+        continue;
+      }
+    } else {
+      const closeRegex = new RegExp(`^\\s{0,3}${fenceChar}{${fenceLen},}\\s*$`);
+      if (closeRegex.test(line)) {
+        fenceChar = null;
+        fenceLen = 0;
+      }
+      continue;
+    }
+
+    let searchFrom = 0;
+    while (searchFrom <= line.length) {
+      const sIdx = line.indexOf(AUDIT_START, searchFrom);
+      if (sIdx === -1) break;
+      starts.push(lineStart + sIdx);
+      searchFrom = sIdx + AUDIT_START.length;
+    }
+
+    searchFrom = 0;
+    while (searchFrom <= line.length) {
+      const eIdx = line.indexOf(AUDIT_END, searchFrom);
+      if (eIdx === -1) break;
+      ends.push(lineStart + eIdx + AUDIT_END.length);
+      searchFrom = eIdx + AUDIT_END.length;
+    }
+  }
+
+  if (starts.length === 0 && ends.length === 0) {
+    return { ok: true, range: null };
+  }
+  if (starts.length > 1 || ends.length > 1) {
+    return {
+      ok: false,
+      error:
+        'Multiple semantic audit blocks found; resolve duplicate markers before injecting.',
+    };
+  }
+  if (starts.length !== 1 || ends.length !== 1 || ends[0] <= starts[0]) {
+    return {
+      ok: false,
+      error:
+        'Malformed semantic audit markers found; fix or remove partial markers before injecting.',
+    };
+  }
+
+  return { ok: true, range: { start: starts[0], end: ends[0] } };
+}
+
 export function excludeExistingAuditBlock(markdown: string): string {
-  const startIdx = markdown.indexOf(AUDIT_START);
-  if (startIdx === -1) return markdown;
-  const endIdx = markdown.indexOf(AUDIT_END, startIdx + AUDIT_START.length);
-  if (endIdx === -1) return markdown;
-  const afterEnd = endIdx + AUDIT_END.length;
-  const before = markdown.slice(0, startIdx).trimEnd();
-  const after = markdown.slice(afterEnd).trimStart();
+  const located = findAuditBlockRange(markdown);
+  if (!located.ok || !located.range) return markdown;
+  const before = markdown.slice(0, located.range.start).replace(/\n+$/, '');
+  const after = markdown.slice(located.range.end).replace(/^\r?\n+/, '');
   if (!before) return after;
   if (!after) return before;
   return `${before}\n\n${after}`;
@@ -349,41 +426,17 @@ export function injectAuditIntoYjs(
     const text = y.getText('markdown');
     const current = text.toString();
     const block = formatAuditMarkdown(report);
-    const firstStart = current.indexOf(AUDIT_START);
-    const secondStart =
-      firstStart === -1
-        ? -1
-        : current.indexOf(AUDIT_START, firstStart + AUDIT_START.length);
-    const firstEnd = current.indexOf(AUDIT_END);
-    const secondEnd =
-      firstEnd === -1
-        ? -1
-        : current.indexOf(AUDIT_END, firstEnd + AUDIT_END.length);
-
-    if (secondStart !== -1 || secondEnd !== -1) {
-      return {
-        ok: false as const,
-        error:
-          'Multiple semantic audit blocks found; resolve duplicate markers before injecting.',
-      };
-    }
-
-    if (
-      (firstStart === -1) !== (firstEnd === -1) ||
-      (firstStart !== -1 && firstEnd < firstStart)
-    ) {
-      return {
-        ok: false as const,
-        error:
-          'Malformed semantic audit markers found; fix or remove partial markers before injecting.',
-      };
+    const located = findAuditBlockRange(current);
+    if (!located.ok) {
+      return { ok: false as const, error: located.error };
     }
 
     let nextMarkdown: string;
-    if (firstStart !== -1 && firstEnd !== -1) {
-      const replaceEnd = firstEnd + AUDIT_END.length;
+    if (located.range) {
       nextMarkdown =
-        current.slice(0, firstStart) + block + current.slice(replaceEnd);
+        current.slice(0, located.range.start) +
+        block +
+        current.slice(located.range.end);
     } else {
       const sep =
         current.endsWith('\n') || current.length === 0 ? '\n' : '\n\n';
@@ -456,6 +509,17 @@ export function attachSemanticAuditor(
     message: { error: 'Too many audit requests. Try again in 15 minutes.' },
   });
 
+  const injectLimit = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 40,
+    keyGenerator: (_req, res) => `user:${res.locals.user.id}`,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    message: {
+      error: 'Too many audit injection requests. Try again in 15 minutes.',
+    },
+  });
+
   app.post('/api/documents/:id/audit', auditLimit, async (req, res) => {
     const id = Number(req.params.id);
     const userId = res.locals.user.id;
@@ -512,7 +576,7 @@ export function attachSemanticAuditor(
     }
   });
 
-  app.post('/api/documents/:id/audit/inject', auditLimit, async (req, res) => {
+  app.post('/api/documents/:id/audit/inject', injectLimit, async (req, res) => {
     const id = Number(req.params.id);
     const userId = res.locals.user.id;
     const role = store.role('document', id, userId);

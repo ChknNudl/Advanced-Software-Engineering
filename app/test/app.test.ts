@@ -1572,8 +1572,13 @@ test('formatting keeps supported styles and embedded raster images in Markdown p
 
 test('semantic auditor local mode, provider consent/ownership, and Yjs injection without clobbering edits', async () => {
   let providerCalls = 0;
-  const mockRequest: typeof fetch = async () => {
+  const seenInputs: string[] = [];
+  const mockRequest: typeof fetch = async (_url, options) => {
     ++providerCalls;
+    const body = JSON.parse(String(options?.body ?? '{}')) as {
+      input?: string;
+    };
+    seenInputs.push(String(body.input ?? ''));
     return new Response(
       JSON.stringify({
         status: 'completed',
@@ -1672,6 +1677,7 @@ test('semantic auditor local mode, provider consent/ownership, and Yjs injection
     live.destroy();
 
     // Reject outdated report on backend if document changed after audit
+    const beforeStaleDoc = f.store.document(doc.id)!;
     const staleInject = await f.request(
       `/documents/${doc.id}/audit/inject`,
       'POST',
@@ -1679,6 +1685,9 @@ test('semantic auditor local mode, provider consent/ownership, and Yjs injection
       owner,
     );
     assert.equal(staleInject.status, 409);
+    const afterStaleDoc = f.store.document(doc.id)!;
+    assert.equal(afterStaleDoc.markdown, beforeStaleDoc.markdown);
+    assert.equal(afterStaleDoc.version, beforeStaleDoc.version);
 
     // Fresh audit on the updated document should succeed
     const freshAuditRes = await f.request(
@@ -1711,6 +1720,9 @@ test('semantic auditor local mode, provider consent/ownership, and Yjs injection
     );
     assert.equal(secondAuditRes.status, 200);
     const secondAudit = await secondAuditRes.json();
+    const lastProviderInput = seenInputs.at(-1) ?? '';
+    assert.doesNotMatch(lastProviderInput, /<!-- semantic-audit:start -->/);
+    assert.match(lastProviderInput, /Extra note\./);
     const docWithoutAuditRes = await f.request(
       `/documents/${doc.id}/audit`,
       'POST',
@@ -1749,6 +1761,37 @@ test('semantic auditor local mode, provider consent/ownership, and Yjs injection
       owner,
     );
     assert.equal(badInject.status, 400);
+
+    // Local fallback mode works without provider config and flags risky terms
+    const localFixture = await fixture({ assistant: {} });
+    try {
+      const localOwner = await localFixture.signup('LocalOwner');
+      const localDocRes = await localFixture.request(
+        '/documents',
+        'POST',
+        { title: 'Draft', markdown: 'Use a whitelist for now.' },
+        localOwner,
+      );
+      const localDoc = await localDocRes.json();
+      const localAuditRes = await localFixture.request(
+        `/documents/${localDoc.id}/audit`,
+        'POST',
+        { markdown: localDoc.markdown },
+        localOwner,
+      );
+      assert.equal(localAuditRes.status, 200);
+      const localAudit = await localAuditRes.json();
+      assert.equal(localAudit.mode, 'local');
+      assert.equal(
+        localAudit.report.findings.some(
+          (item: { category: string }) =>
+            item.category === 'risky_or_non_inclusive',
+        ),
+        true,
+      );
+    } finally {
+      await localFixture.cleanup();
+    }
   } finally {
     await f.cleanup();
   }

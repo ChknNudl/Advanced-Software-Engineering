@@ -1052,12 +1052,10 @@ setupWritingTools({
 });
 semanticAudit = setupSemanticAudit({
   api,
-  getContext: () => ({ current }),
+  getContext: () => ({ current, ready, pending: pending.size }),
   notice,
   onInjected: async (doc) => {
     if (!current || current.id !== doc.id) return;
-    current.version = Math.max(current.version, doc.version);
-    current.markdown = doc.markdown;
     if (replica && !pending.size) {
       const nextText = replica.text.toString();
       if ($('markdown').value !== nextText) {

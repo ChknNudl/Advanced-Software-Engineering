@@ -40,6 +40,8 @@ export function setupSemanticAudit({ api, getContext, onInjected, notice }) {
       !running &&
       latestReport &&
       !isStale(ctx) &&
+      ctx.ready !== false &&
+      (ctx.pending ?? 0) === 0 &&
       ctx.current &&
       ctx.current.id === target &&
       ['owner', 'edit'].includes(ctx.current.role),
@@ -84,6 +86,7 @@ export function setupSemanticAudit({ api, getContext, onInjected, notice }) {
     $('audit-summary').textContent = '';
     $('audit-error').textContent = '';
     $('audit-findings').replaceChildren();
+    if ($('audit-dialog')?.open) $('audit-dialog').close();
     syncButtons();
   };
 
@@ -124,7 +127,7 @@ export function setupSemanticAudit({ api, getContext, onInjected, notice }) {
 
   $('audit-run').onclick = async () => {
     const ctx = getContext();
-    if (!ctx.current || running) return;
+    if (!ctx.current || running || ctx.current.id !== target) return;
     running = true;
     const token = epoch;
     latestReport = null;
@@ -168,6 +171,12 @@ export function setupSemanticAudit({ api, getContext, onInjected, notice }) {
     if (isStale(ctx)) {
       $('audit-status').textContent =
         'Document changed since this audit ran. Run the semantic audit again before injecting.';
+      syncButtons();
+      return;
+    }
+    if (ctx.ready === false || (ctx.pending ?? 0) > 0) {
+      $('audit-status').textContent =
+        'Waiting for current edits to sync before injecting.';
       syncButtons();
       return;
     }
