@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { Express } from 'express';
 import rateLimit from 'express-rate-limit';
 import * as Y from 'yjs';
@@ -169,6 +170,23 @@ function localFallbackAudit(markdown: string): AuditReport {
     overallSummary: `Local semantic check identified ${findings.length} item(s) to review before sharing or publishing.`,
     findings,
   };
+}
+
+export function excludeExistingAuditBlock(markdown: string): string {
+  const startIdx = markdown.indexOf(AUDIT_START);
+  if (startIdx === -1) return markdown;
+  const endIdx = markdown.indexOf(AUDIT_END, startIdx + AUDIT_START.length);
+  if (endIdx === -1) return markdown;
+  const afterEnd = endIdx + AUDIT_END.length;
+  const before = markdown.slice(0, startIdx).trimEnd();
+  const after = markdown.slice(afterEnd).trimStart();
+  if (!before) return after;
+  if (!after) return before;
+  return `${before}\n\n${after}`;
+}
+
+function hashAuditContent(text: string): string {
+  return createHash('sha256').update(text, 'utf8').digest('hex');
 }
 
 export async function runSemanticAudit(
@@ -475,10 +493,14 @@ export function attachSemanticAuditor(
       return;
     }
 
+    const auditInput = excludeExistingAuditBlock(markdown);
+    const contentHash = hashAuditContent(auditInput);
+
     try {
-      const report = await runSemanticAudit(markdown, config);
+      const report = await runSemanticAudit(auditInput, config);
       res.json({
         report,
+        contentHash,
         mode: config.key && config.model ? 'llm' : 'local',
       });
     } catch (err) {
@@ -515,6 +537,28 @@ export function attachSemanticAuditor(
       res
         .status(400)
         .json({ error: 'Invalid structured audit report payload.' });
+      return;
+    }
+
+    const contentHash = req.body?.contentHash;
+    if (
+      typeof contentHash !== 'string' ||
+      !/^[a-f0-9]{64}$/.test(contentHash)
+    ) {
+      res.status(400).json({
+        error: 'A valid audited contentHash is required before injecting.',
+      });
+      return;
+    }
+
+    const currentHash = hashAuditContent(
+      excludeExistingAuditBlock(doc.markdown),
+    );
+    if (currentHash !== contentHash) {
+      res.status(409).json({
+        error:
+          'Document changed since this audit ran. Run the semantic audit again before injecting.',
+      });
       return;
     }
 

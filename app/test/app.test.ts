@@ -1671,10 +1671,29 @@ test('semantic auditor local mode, provider consent/ownership, and Yjs injection
     beforeDoc.destroy();
     live.destroy();
 
+    // Reject outdated report on backend if document changed after audit
+    const staleInject = await f.request(
+      `/documents/${doc.id}/audit/inject`,
+      'POST',
+      { report: auditBody.report, contentHash: auditBody.contentHash },
+      owner,
+    );
+    assert.equal(staleInject.status, 409);
+
+    // Fresh audit on the updated document should succeed
+    const freshAuditRes = await f.request(
+      `/documents/${doc.id}/audit`,
+      'POST',
+      { markdown: f.store.document(doc.id)!.markdown, consent: true },
+      owner,
+    );
+    assert.equal(freshAuditRes.status, 200);
+    const freshAudit = await freshAuditRes.json();
+
     const injectRes = await f.request(
       `/documents/${doc.id}/audit/inject`,
       'POST',
-      { report: auditBody.report },
+      { report: freshAudit.report, contentHash: freshAudit.contentHash },
       owner,
     );
     assert.equal(injectRes.status, 201);
@@ -1683,17 +1702,50 @@ test('semantic auditor local mode, provider consent/ownership, and Yjs injection
     assert.match(updatedMarkdown, /<!-- semantic-audit:start -->/);
     assert.match(updatedMarkdown, /Missing Consequences section\./);
 
+    // Running another audit on a document containing a prior audit block excludes the prior block
+    const secondAuditRes = await f.request(
+      `/documents/${doc.id}/audit`,
+      'POST',
+      { markdown: updatedMarkdown, consent: true },
+      owner,
+    );
+    assert.equal(secondAuditRes.status, 200);
+    const secondAudit = await secondAuditRes.json();
+    const docWithoutAuditRes = await f.request(
+      `/documents/${doc.id}/audit`,
+      'POST',
+      {
+        markdown: '# ADR\n\nContext only.\nExtra note.',
+        consent: true,
+      },
+      owner,
+    );
+    const docWithoutAudit = await docWithoutAuditRes.json();
+    assert.equal(secondAudit.contentHash, docWithoutAudit.contentHash);
+
     // Reject malformed audit markers
+    const malformedMarkdown = `${updatedMarkdown}\n<!-- semantic-audit:start -->`;
+    const malformedAuditRes = await f.request(
+      `/documents/${doc.id}/audit`,
+      'POST',
+      { markdown: malformedMarkdown, consent: true },
+      owner,
+    );
+    assert.equal(malformedAuditRes.status, 200);
+    const malformedAudit = await malformedAuditRes.json();
     f.store.save(
       doc.id,
       'ADR Draft',
-      `${updatedMarkdown}\n<!-- semantic-audit:start -->`,
+      malformedMarkdown,
       f.store.document(doc.id)!.version,
     );
     const badInject = await f.request(
       `/documents/${doc.id}/audit/inject`,
       'POST',
-      { report: auditBody.report },
+      {
+        report: malformedAudit.report,
+        contentHash: malformedAudit.contentHash,
+      },
       owner,
     );
     assert.equal(badInject.status, 400);

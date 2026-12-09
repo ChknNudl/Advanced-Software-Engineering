@@ -21,6 +21,7 @@ export function setupSemanticAudit({ api, getContext, onInjected, notice }) {
     latestReport = null,
     auditedMarkdown = null,
     auditedDocId = null,
+    auditedHash = null,
     running = false,
     epoch = 0;
 
@@ -78,6 +79,7 @@ export function setupSemanticAudit({ api, getContext, onInjected, notice }) {
     latestReport = null;
     auditedMarkdown = null;
     auditedDocId = null;
+    auditedHash = null;
     if ($('audit-consent')) $('audit-consent').checked = false;
     $('audit-summary').textContent = '';
     $('audit-error').textContent = '';
@@ -107,6 +109,7 @@ export function setupSemanticAudit({ api, getContext, onInjected, notice }) {
     latestReport = null;
     auditedMarkdown = null;
     auditedDocId = null;
+    auditedHash = null;
     if ($('audit-consent')) $('audit-consent').checked = false;
     $('audit-context').textContent =
       `${ctx.current.title} · saved version ${version}`;
@@ -127,6 +130,7 @@ export function setupSemanticAudit({ api, getContext, onInjected, notice }) {
     latestReport = null;
     auditedMarkdown = null;
     auditedDocId = null;
+    auditedHash = null;
     syncButtons();
     $('audit-error').textContent = '';
     $('audit-status').textContent = 'Running semantic audit…';
@@ -141,6 +145,7 @@ export function setupSemanticAudit({ api, getContext, onInjected, notice }) {
       latestReport = result.report;
       auditedMarkdown = markdown;
       auditedDocId = ctx.current.id;
+      auditedHash = result.contentHash ?? null;
       $('audit-status').textContent =
         result.mode === 'llm'
           ? 'Audit complete via configured LLM. Review findings below.'
@@ -176,12 +181,13 @@ export function setupSemanticAudit({ api, getContext, onInjected, notice }) {
       const result = await api(
         `/documents/${ctx.current.id}/audit/inject`,
         'POST',
-        { report: latestReport },
+        { report: latestReport, contentHash: auditedHash },
       );
       if (token !== epoch) return;
       latestReport = null;
       auditedMarkdown = null;
       auditedDocId = null;
+      auditedHash = null;
       $('audit-status').textContent = 'Injected into document via Yjs state.';
       if (onInjected) await onInjected(result.document);
     } catch (error) {
