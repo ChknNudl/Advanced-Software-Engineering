@@ -208,7 +208,7 @@ export function setupSemanticAudit({ api, getContext, onInjected, notice }) {
       }
     } finally {
       injecting = false;
-      if (token === epoch) syncButtons();
+      syncButtons();
     }
   };
 
