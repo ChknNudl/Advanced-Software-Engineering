@@ -1,10 +1,15 @@
-import type MarkdownIt from 'markdown-it';
+import { createHash } from 'node:crypto';
+import MarkdownIt from 'markdown-it';
 
 // The type of a markdown-it parser object (an instance, not the class itself).
 type Md = InstanceType<typeof MarkdownIt>;
 
 /** What the tokenizer extracts from one poll block. */
-export type PollData = { question: string; options: string[] };
+export type PollData = {
+  id: string; // stable ID derived from the question; the key for votes
+  question: string;
+  options: string[];
+};
 
 /** Grammar limits from ADR 003. */
 export const POLL_LIMITS = {
@@ -55,6 +60,8 @@ export function pollPlugin(md: Md): void {
       const options: string[] = [];
       let line = startLine + 1;
       for (; line < endLine; line++) {
+        // A line indented less than the surrounding list item or quote belongs
+        // to whatever follows it, so this poll has no closing fence: not a poll.
         if (state.sCount[line] < state.blkIndent) return false;
         const text = read(line);
         if (text === CLOSE) break;
@@ -76,7 +83,8 @@ export function pollPlugin(md: Md): void {
       const token = state.push('pollBlock', '', 0);
       token.block = true;
       token.map = [startLine, line + 1];
-      token.meta = { question, options } satisfies PollData;
+      // The id is filled in by the pollIds rule below.
+      token.meta = { id: '', question, options } satisfies PollData;
       state.line = line + 1; // continue parsing after the closing fence
       return true;
     },
@@ -84,17 +92,45 @@ export function pollPlugin(md: Md): void {
     { alt: ['paragraph', 'reference', 'blockquote', 'list'] },
   );
 
+  // ID RULE: runs once after all blocks are tokenized. A poll's ID is a hash of
+  // its question, plus a counter when the same question appears twice.
+  md.core.ruler.push('pollIds', (state) => {
+    const seen = new Map<string, number>();
+    for (const token of state.tokens) {
+      if (token.type !== 'pollBlock') continue;
+      const poll = token.meta as PollData;
+      const hash = createHash('sha256')
+        .update(JSON.stringify([poll.question, poll.options]))
+        .digest('hex')
+        .slice(0, 12);
+      const count = (seen.get(hash) ?? 0) + 1;
+      seen.set(hash, count);
+      poll.id = count === 1 ? hash : `${hash}-${count}`;
+    }
+  });
+
   // RENDERER: turns a pollBlock token into HTML. Text is escaped, never trusted.
   md.renderer.rules.pollBlock = (tokens, idx) => {
-    const { question, options } = tokens[idx].meta as PollData;
+    const { id, question, options } = tokens[idx].meta as PollData;
     const items = options
       .map((option) => `<li>${md.utils.escapeHtml(option)}</li>`)
       .join('');
     return (
-      '<div class="poll">' +
+      `<div class="poll" data-poll-id="${md.utils.escapeHtml(id)}">` +
       `<p class="poll-question">${md.utils.escapeHtml(question)}</p>` +
       `<ol class="poll-options">${items}</ol>` +
       '</div>\n'
     );
   };
+}
+
+// A parser used only to list the polls in a document. The server uses it to
+// check that a vote names a poll and option that really exist.
+const reader = new MarkdownIt({ html: true }).use(pollPlugin);
+
+export function listPolls(markdown: string): PollData[] {
+  return reader
+    .parse(markdown, {})
+    .filter((token) => token.type === 'pollBlock')
+    .map((token) => token.meta as PollData);
 }

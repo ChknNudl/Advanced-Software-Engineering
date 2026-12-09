@@ -13,10 +13,9 @@ test('parses the poll from the brief into one pollBlock node', () => {
     ':::poll "What should our backend be?"\n- Node.js\n- Go\n- Python\n:::',
   );
   assert.equal(found.length, 1);
-  assert.deepEqual(found[0].meta, {
-    question: 'What should our backend be?',
-    options: ['Node.js', 'Go', 'Python'],
-  });
+  assert.equal(found[0].meta?.question, 'What should our backend be?');
+  assert.deepEqual(found[0].meta?.options, ['Node.js', 'Go', 'Python']);
+  assert.match(found[0].meta?.id, /^[a-f0-9]{12}$/);
 });
 
 test('a block without a closing fence stays ordinary Markdown', () => {
@@ -52,7 +51,7 @@ test('question and options are escaped, never injected as HTML', () => {
 
 test('poll markup survives the sanitiser, unsafe markup does not', () => {
   const html = renderMarkdown(':::poll "Q?"\n- A\n- B\n:::');
-  assert(html.includes('<div class="poll">'));
+  assert(html.includes('<div class="poll" data-poll-id="'));
   assert(html.includes('<ol class="poll-options">'));
   const unsafe = renderMarkdown(
     ':::poll "<img src=x onerror=alert(1)>"\n- A\n- B\n:::',

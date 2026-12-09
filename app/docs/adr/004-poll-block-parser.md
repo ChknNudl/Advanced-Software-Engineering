@@ -9,9 +9,9 @@ Proposed
 Task 4 needs an AST-based Markdown processor with a custom tokenizer for a
 `:::poll` block, a dedicated node type, and no global regex string replacement.
 
-Today `src/markdown.ts` renders Markdown on the server with `marked`, then
-cleans the result with `sanitize-html`. The browser fetches the finished HTML
-from `/api/preview` and inserts it into the page.
+Today `src/markdown.ts` renders Markdown on the server, then cleans the result
+with `sanitize-html`. The browser fetches the finished HTML from `/api/preview`
+and inserts it into the page.
 
 Options considered:
 
@@ -29,10 +29,11 @@ Options considered:
 
 ## Decision
 
-We will replace `marked` with `markdown-it` and implement the poll as a custom
-block rule in its own module. The rule emits one leaf token of type `pollBlock`
-that carries the question and the options. `sanitize-html` stays as the final
-step, so all output remains sanitised.
+We will move the server-side renderer from `marked` to `markdown-it` and
+implement the poll as a custom block rule in its own module
+(`src/poll-plugin.ts`). The rule emits one leaf token of type `pollBlock` that
+carries the question and the options. `sanitize-html` stays as the final step,
+so all output remains sanitised.
 
 Grammar:
 
@@ -40,14 +41,21 @@ Grammar:
 - Then 2 to 10 option lines, each starting with `- ` (up to 100 characters).
 - Closing line: `:::`.
 - No blank lines inside the block.
+- Inside a list item or quote, the block must stay within that container. A
+  line indented less than the container ends the attempt.
 - Anything that does not match falls through to ordinary Markdown, so a
   half-typed poll never breaks the page.
 
 ## Consequences
 
 - Rendering of ordinary Markdown may differ slightly from `marked` in edge
-  cases, so we add tests and review the differences.
-- We own a small parser, so it needs thorough unit tests.
+  cases, so we added tests and reviewed the differences. For example, unsafe
+  link syntax such as `[x](javascript:...)` now stays visible as plain text
+  instead of becoming a link with its `href` removed.
+- `public/writing-editor.js` still imports `marked`, so two Markdown parsers
+  exist until that file is migrated.
+- We own a small parser, so it needs thorough unit tests, including list and
+  quote nesting.
 - markdown-it exposes a token stream, not a nested tree. We treat `pollBlock`
   as a leaf node and explain this in the report.
 - Vote storage is decided separately (ADR 004).
@@ -60,4 +68,4 @@ Grammar:
 
 ### Critical commentary
 
-(One paragraph on where the AI advice was sound and where it was superficial.)
+(One paragraph on where the AI advice was sound and where it was not.)
