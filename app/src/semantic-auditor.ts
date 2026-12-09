@@ -98,12 +98,12 @@ function localFallbackAudit(markdown: string): AuditReport {
   const lower = markdown.toLowerCase();
 
   const hasLikelyEmail =
-    /(?:^|[\s<("'])[a-z0-9._%+-]{1,64}@[a-z0-9-]{1,63}(?:\.[a-z0-9-]{1,63}){1,6}(?:$|[\s>)"',;:])/i.test(
+    /(?:^|[\s<("'`])[a-z0-9._%+-]{1,64}@[a-z0-9-]{1,63}(?:\.[a-z0-9-]{1,63}){1,6}(?:$|[\s>)"'`,.;:])/i.test(
       markdown,
     );
 
   if (
-    /api[_-]?key|secret|password|token|bearer\s+[a-z0-9._-]{8,64}|-----begin [a-z0-9 -]{1,40}private key-----/i.test(
+    /api[_-]?key|secret|password|token|bearer\s+[a-z0-9._-]{8,64}|-----begin [a-z0-9 -]{0,40}private key-----/i.test(
       markdown,
     ) ||
     hasLikelyEmail

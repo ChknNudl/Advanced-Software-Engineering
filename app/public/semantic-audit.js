@@ -3,7 +3,7 @@ const $ = (id) => document.getElementById(id);
 export function setupSemanticAudit({ api, getContext, onInjected, notice }) {
   const host = document.createElement('div');
   host.id = 'semantic-audit-host';
-  host.innerHTML = `<dialog id="audit-dialog" class="community-dialog" aria-labelledby="audit-heading"><div class="community-top"><div><p class="eyebrow">SEMANTIC AUDITOR</p><h2 id="audit-heading">Document semantic audit</h2></div><button type="button" class="icon-close" id="audit-close" aria-label="Close semantic audit">×</button></div><p id="audit-context" class="muted"></p><section class="profile-section writing-controls"><p id="audit-status" role="status">Ready to inspect document.</p><div class="dialog-actions"><button id="audit-run" class="primary" type="button">Run semantic audit</button><button id="audit-inject" type="button" disabled>Inject into document</button></div><p id="audit-summary"></p><div id="audit-findings"></div></section><p id="audit-error" role="alert"></p></dialog>`;
+  host.innerHTML = `<dialog id="audit-dialog" class="community-dialog" aria-labelledby="audit-heading"><div class="community-top"><div><p class="eyebrow">SEMANTIC AUDITOR</p><h2 id="audit-heading">Document semantic audit</h2></div><button type="button" class="icon-close" id="audit-close" aria-label="Close semantic audit">×</button></div><p id="audit-context" class="muted"></p><section class="profile-section writing-controls"><p id="audit-status" role="status">Ready to inspect document.</p><label class="checkbox-row"><input id="audit-consent" type="checkbox" /> <span>I consent to sending document text externally if an external AI provider is configured (local fallback mode runs offline).</span></label><div class="dialog-actions"><button id="audit-run" class="primary" type="button">Run semantic audit</button><button id="audit-inject" type="button" disabled>Inject into document</button></div><p id="audit-summary"></p><div id="audit-findings"></div></section><p id="audit-error" role="alert"></p></dialog>`;
   document.body.append(host);
 
   const button = document.createElement('button');
@@ -93,9 +93,10 @@ export function setupSemanticAudit({ api, getContext, onInjected, notice }) {
     $('audit-status').textContent = 'Running semantic audit…';
     try {
       const markdown = $('markdown')?.value ?? ctx.current.markdown;
+      const consent = Boolean($('audit-consent')?.checked);
       const result = await api(`/documents/${ctx.current.id}/audit`, 'POST', {
         markdown,
-        consent: true,
+        consent,
       });
       if (token !== epoch) return;
       latestReport = result.report;
@@ -111,7 +112,7 @@ export function setupSemanticAudit({ api, getContext, onInjected, notice }) {
       }
     } finally {
       running = false;
-      if (token === epoch) syncButtons();
+      syncButtons();
     }
   };
 
