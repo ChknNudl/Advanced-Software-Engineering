@@ -1,0 +1,110 @@
+TLC2 Version 2026.11.15.002146 (rev: bc1b506)
+Warning: Please run the Java VM, which executes TLC with a throughput optimized garbage collector, by passing the "-XX:+UseParallelGC" property.
+(Use the -nowarning option to disable this warning.)
+Running breadth-first search Model-Checking with fp 48 and seed 4255489680972536217 with 1 worker on 32 cores with 3072MB heap and 64MB offheap memory [pid: 3812] (Windows 11 10.0 amd64, Oracle Corporation 25.0.1 64bit, MSBDiskFPSet, DiskStateQueue).
+Parsing file MarkSyncProtocol.tla
+Parsing file Naturals.tla (jar:tla2tools.jar!/tla2sany/StandardModules/Naturals.tla)
+Parsing file FiniteSets.tla (jar:tla2tools.jar!/tla2sany/StandardModules/FiniteSets.tla)
+Parsing file _TLCTrace.tla (jar:tla2tools.jar!/tla2sany/StandardModules/_TLCTrace.tla)
+Parsing file Sequences.tla (jar:tla2tools.jar!/tla2sany/StandardModules/Sequences.tla)
+Parsing file TLC.tla (jar:tla2tools.jar!/tla2sany/StandardModules/TLC.tla)
+Parsing file TLCExt.tla (jar:tla2tools.jar!/tla2sany/StandardModules/TLCExt.tla)
+Parsing file Integers.tla (jar:tla2tools.jar!/tla2sany/StandardModules/Integers.tla)
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module Integers
+Semantic processing of module TLCExt
+Semantic processing of module _TLCTrace
+Semantic processing of module MarkSyncProtocol
+Linting of module TLCExt
+Linting of module _TLCTrace
+Linting of module MarkSyncProtocol
+Starting... (2026-12-09 12:28:32)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-12-09 12:28:33.
+Progress(13) at 2026-12-09 12:28:36: 33,951 states generated (33,951 s/min), 6,954 distinct states found (6,954 ds/min), 3,299 states left on queue.
+Error: Invariant CausalPrefix is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ joined = (c1 :> FALSE @@ c2 :> FALSE)
+/\ pending = (c1 :> {} @@ c2 :> {})
+/\ msgs = {}
+/\ connected = (c1 :> FALSE @@ c2 :> FALSE)
+/\ known = (c1 :> {} @@ c2 :> {} @@ "server" :> {})
+/\ ready = (c1 :> FALSE @@ c2 :> FALSE)
+/\ clock = (c1 :> 0 @@ c2 :> 0)
+
+State 2: <Connect(c1) line 92, col 3 to line 95, col 55 of module MarkSyncProtocol>
+/\ msgs = {[type |-> "join", from |-> c1, vec |-> {}]}
+/\ connected = (c1 :> TRUE @@ c2 :> FALSE)
+
+State 3: <Connect(c2) line 92, col 3 to line 95, col 55 of module MarkSyncProtocol>
+/\ msgs = { [type |-> "join", from |-> c1, vec |-> {}],
+  [type |-> "join", from |-> c2, vec |-> {}] }
+/\ connected = (c1 :> TRUE @@ c2 :> TRUE)
+
+State 4: <Next line 163, col 6 to line 164, col 75 of module MarkSyncProtocol>
+/\ joined = (c1 :> TRUE @@ c2 :> FALSE)
+/\ msgs = { [type |-> "join", from |-> c2, vec |-> {}],
+  [type |-> "sync", ops |-> {}, to |-> c1, ack |-> 0] }
+
+State 5: <Next line 163, col 6 to line 164, col 75 of module MarkSyncProtocol>
+/\ msgs = {[type |-> "join", from |-> c2, vec |-> {}]}
+/\ ready = (c1 :> TRUE @@ c2 :> FALSE)
+
+State 6: <Edit(c1) line 71, col 3 to line 76, col 49 of module MarkSyncProtocol>
+/\ pending = (c1 :> {<<1, {<<c1, 1>>}>>} @@ c2 :> {})
+/\ known = (c1 :> {<<c1, 1>>} @@ c2 :> {} @@ "server" :> {})
+/\ clock = (c1 :> 1 @@ c2 :> 0)
+
+State 7: <SendPending(c1) line 84, col 3 to line 88, col 57 of module MarkSyncProtocol>
+/\ msgs = { [type |-> "join", from |-> c2, vec |-> {}],
+  [type |-> "update", from |-> c1, seq |-> 1, ops |-> {<<c1, 1>>}] }
+
+State 8: <Edit(c1) line 71, col 3 to line 76, col 49 of module MarkSyncProtocol>
+/\ pending = (c1 :> {<<1, {<<c1, 1>>}>>, <<2, {<<c1, 2>>}>>} @@ c2 :> {})
+/\ known = (c1 :> {<<c1, 1>>, <<c1, 2>>} @@ c2 :> {} @@ "server" :> {})
+/\ clock = (c1 :> 2 @@ c2 :> 0)
+
+State 9: <Next line 163, col 6 to line 164, col 75 of module MarkSyncProtocol>
+/\ msgs = { [type |-> "join", from |-> c2, vec |-> {}],
+  [type |-> "sync", ops |-> {<<c1, 1>>}, to |-> c1, ack |-> 1] }
+/\ known = (c1 :> {<<c1, 1>>, <<c1, 2>>} @@ c2 :> {} @@ "server" :> {<<c1, 1>>})
+
+State 10: <Next line 163, col 6 to line 164, col 75 of module MarkSyncProtocol>
+/\ joined = (c1 :> TRUE @@ c2 :> TRUE)
+/\ msgs = { [type |-> "sync", ops |-> {<<c1, 1>>}, to |-> c1, ack |-> 1],
+  [type |-> "sync", ops |-> {<<c1, 1>>}, to |-> c2, ack |-> 0] }
+
+State 11: <Next line 163, col 6 to line 164, col 75 of module MarkSyncProtocol>
+/\ pending = (c1 :> {<<2, {<<c1, 2>>}>>} @@ c2 :> {})
+/\ msgs = {[type |-> "sync", ops |-> {<<c1, 1>>}, to |-> c2, ack |-> 0]}
+
+State 12: <SendPending(c1) line 84, col 3 to line 88, col 57 of module MarkSyncProtocol>
+/\ msgs = { [type |-> "update", from |-> c1, seq |-> 2, ops |-> {<<c1, 2>>}],
+  [type |-> "sync", ops |-> {<<c1, 1>>}, to |-> c2, ack |-> 0] }
+
+State 13: <Next line 163, col 6 to line 164, col 75 of module MarkSyncProtocol>
+/\ msgs = { [type |-> "sync", ops |-> {<<c1, 1>>}, to |-> c2, ack |-> 0],
+  [type |-> "sync", ops |-> {<<c1, 2>>}, to |-> c1, ack |-> 2],
+  [type |-> "sync", ops |-> {<<c1, 2>>}, to |-> c2, ack |-> 0] }
+/\ known = (c1 :> {<<c1, 1>>, <<c1, 2>>} @@ c2 :> {} @@ "server" :> {<<c1, 1>>, <<c1, 2>>})
+
+State 14: <Next line 163, col 6 to line 164, col 75 of module MarkSyncProtocol>
+/\ joined = (c1 :> TRUE @@ c2 :> TRUE)
+/\ pending = (c1 :> {<<2, {<<c1, 2>>}>>} @@ c2 :> {})
+/\ msgs = { [type |-> "sync", ops |-> {<<c1, 1>>}, to |-> c2, ack |-> 0],
+  [type |-> "sync", ops |-> {<<c1, 2>>}, to |-> c1, ack |-> 2] }
+/\ connected = (c1 :> TRUE @@ c2 :> TRUE)
+/\ known = ( c1 :> {<<c1, 1>>, <<c1, 2>>} @@
+  c2 :> {<<c1, 2>>} @@
+  "server" :> {<<c1, 1>>, <<c1, 2>>} )
+/\ ready = (c1 :> TRUE @@ c2 :> TRUE)
+/\ clock = (c1 :> 2 @@ c2 :> 0)
+
+68959 states generated, 13201 distinct states found, 5974 states left on queue.
+The depth of the complete state graph search is 14.
+Finished in 07s at (2026-12-09 12:28:37)
+Trace exploration spec path: <omitted>

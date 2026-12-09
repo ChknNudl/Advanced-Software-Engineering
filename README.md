@@ -146,3 +146,15 @@ On macOS/Linux: `CHAOS_SEED=20261104 CHAOS_RUNS=100 pnpm test:chaos`. Add `CHAOS
 `pnpm check` runs all local quality gates. GitHub Actions runs the chaos suite inside `checks` with seeds 20261104 and 11042026 (100 scenarios each). **The repository owner must require `checks` in the main-branch ruleset**; workflow execution alone does not enforce a merge gate.
 
 See [Task 2 design and demonstration](app/docs/TASK2.md), [AI debugging log](app/docs/TASK2-AI-LOG.md), and the [two-page submission report](app/output/pdf/marksync-task2-report.pdf). After peer review and successful CI, merge the PR, tag the final main commit, and email the tag, report and merged PR URL. Do not move the existing Task 1 tag.
+
+## Task 3: formal specification and verification
+
+The Yjs message-passing protocol is modelled in TLA+ in [`formal/`](formal/). Requires Java 11+ and `tla2tools.jar` (bundled with the VS Code TLA+ extension, or from the TLA+ releases page). From `formal/`:
+
+```sh
+java -XX:+UseParallelGC -cp tla2tools.jar tlc2.TLC -workers auto MarkSyncProtocol.tla                                   # safety, 2 clients + server, MaxClock 3
+java -XX:+UseParallelGC -cp tla2tools.jar tlc2.TLC -workers auto -config MarkSyncLiveness.cfg MarkSyncProtocol.tla      # eventual convergence
+java -XX:+UseParallelGC -cp tla2tools.jar -Dtlc2.TLC.stopAfter=900 tlc2.TLC -workers auto -config MarkSyncSimulate.cfg -simulate -depth 300 MarkSyncProtocol.tla
+```
+
+Extra bounds are in `formal/cfg/`, and the logs of every run in the report are in `formal/logs/`. See the [plain-English protocol rules](formal/PROTOCOL-RULES.md), the [AI translation log](app/docs/TASK3-AI-LOG.md) and the [submission report](app/output/pdf/marksync-task3-report.pdf). To rebuild the PDF after new runs, use `python formal/report/build.py` (needs Edge or Chrome). The submission commit is tagged `task3`. Do not move the Task 1 or Task 2 tags.

@@ -1,0 +1,41 @@
+$ java -XX:+UseParallelGC -cp tla2tools.jar tlc2.TLC -config MarkSyncLiveness.cfg -workers 4 MarkSyncProtocol.tla
+TLC2 Version 2026.11.15.002146 (rev: bc1b506)
+Running breadth-first search Model-Checking with fp 33 and seed -4775154782352657476 with 4 workers on 32 cores with 5461MB heap and 64MB offheap memory [pid: 31112] (Windows 11 10.0 amd64, Oracle Corporation 25.0.1 64bit, MSBDiskFPSet, DiskStateQueue).
+Parsing file MarkSyncProtocol.tla
+Parsing file Naturals.tla (jar:tla2tools.jar!/tla2sany/StandardModules/Naturals.tla)
+Parsing file Sequences.tla (jar:tla2tools.jar!/tla2sany/StandardModules/Sequences.tla)
+Parsing file FiniteSets.tla (jar:tla2tools.jar!/tla2sany/StandardModules/FiniteSets.tla)
+Parsing file TLC.tla (jar:tla2tools.jar!/tla2sany/StandardModules/TLC.tla)
+Parsing file _TLCTrace.tla (jar:tla2tools.jar!/tla2sany/StandardModules/_TLCTrace.tla)
+Parsing file TLCExt.tla (jar:tla2tools.jar!/tla2sany/StandardModules/TLCExt.tla)
+Parsing file Integers.tla (jar:tla2tools.jar!/tla2sany/StandardModules/Integers.tla)
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module Integers
+Semantic processing of module TLCExt
+Semantic processing of module _TLCTrace
+Semantic processing of module MarkSyncProtocol
+Linting of module TLCExt
+Linting of module _TLCTrace
+Linting of module MarkSyncProtocol
+Starting... (2026-12-09 12:47:21)
+Implied-temporal checking--satisfiability problem has 1 branches.
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-12-09 12:47:21.
+Checking temporal properties for the current state space with 13095 total distinct states at (2026-12-09 12:47:24)
+Finished checking temporal properties in 01s at 2026-12-09 12:47:26
+Progress(17) at 2026-12-09 12:47:26: 98,260 states generated (98,260 s/min), 19,254 distinct states found (19,254 ds/min), 6,160 states left on queue.
+Progress(38) at 2026-12-09 12:47:56: 1,161,589 states generated, 158,293 distinct states found, 0 states left on queue.
+Checking temporal properties for the complete state space with 158293 total distinct states at (2026-12-09 12:47:56)
+Finished checking temporal properties in 01min 28s at 2026-12-09 12:49:24
+Model checking completed. No error has been found.
+  Estimates of the probability that TLC did not check all reachable states
+  because two distinct states had the same fingerprint:
+  calculated (optimistic):  val = 8.6E-9
+  based on the actual fingerprints:  val = 2.4E-9
+1161589 states generated, 158293 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 38.
+The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 8 and the 95th percentile is 3).
+Finished in 02min 03s at (2026-12-09 12:49:24)

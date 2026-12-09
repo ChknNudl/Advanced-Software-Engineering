@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MarkSync — Task 3: Formal Specification &amp; Verification</title>
+<style>
+  @page { size: A4; margin: 18mm 17mm 18mm 17mm; }
+  :root { --ink:#1b1f24; --muted:#59626e; --rule:#d5dae0; --accent:#24527a; --bg:#f4f6f8; }
+  html { font-family: "Segoe UI", Calibri, Arial, sans-serif; font-size: 10.2pt; color: var(--ink); line-height: 1.42; }
+  body { margin: 0; }
+  h1 { font-size: 19pt; margin: 0 0 2mm; color: var(--accent); letter-spacing: -0.2px; }
+  h2 { font-size: 13pt; margin: 7mm 0 2mm; color: var(--accent); border-bottom: 1px solid var(--rule); padding-bottom: 1mm; break-after: avoid; }
+  h3 { font-size: 11pt; margin: 4.5mm 0 1.5mm; break-after: avoid; }
+  p { margin: 0 0 2.2mm; }
+  ul, ol { margin: 0 0 2.4mm; padding-left: 5.5mm; }
+  li { margin-bottom: 0.8mm; }
+  code, pre, .mono { font-family: Consolas, "Cascadia Mono", "Courier New", monospace; }
+  code { font-size: 9pt; background: var(--bg); padding: 0 1mm; border-radius: 2px; }
+  pre { font-size: 7.4pt; line-height: 1.28; background: var(--bg); border: 1px solid var(--rule); border-radius: 3px; padding: 2.2mm 2.8mm; white-space: pre-wrap; word-break: break-word; margin: 1mm 0 3mm; }
+  pre.spec { font-size: 7.2pt; }
+  table { border-collapse: collapse; width: 100%; margin: 1mm 0 3mm; font-size: 9pt; }
+  tr { break-inside: avoid; }
+  th, td { border: 1px solid var(--rule); padding: 1.2mm 1.8mm; vertical-align: top; text-align: left; }
+  th { background: var(--bg); font-weight: 600; }
+  td.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .meta { color: var(--muted); font-size: 9.4pt; margin-bottom: 4mm; }
+  .meta td { border: none; padding: 0.3mm 4mm 0.3mm 0; }
+  .note { border-left: 3px solid var(--accent); background: var(--bg); padding: 1.8mm 3mm; margin: 2mm 0 3mm; }
+  .pass { color: #1d6b3a; font-weight: 600; }
+  .fail { color: #9b2c2c; font-weight: 600; }
+  .page-break { break-before: page; }
+  .small { font-size: 8.8pt; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<h1>MarkSync — Task 3: Formal Specification &amp; Verification</h1>
+<table class="meta">
+  <tr><td><b>Module</b></td><td>Advanced Software Engineering, University of Sussex</td></tr>
+  <tr><td><b>Group</b></td><td>Jakub Kulczak, Tom Doherty, Dhanvin Sajith, Algiz Zhumagazy</td></tr>
+  <tr><td><b>Repository tag</b></td><td><code>task3</code> on <code>ChknNudl/Advanced-Software-Engineering</code></td></tr>
+  <tr><td><b>Specification files</b></td><td><code>formal/MarkSyncProtocol.tla</code>, <code>MarkSyncProtocol.cfg</code>, <code>MarkSyncLiveness.cfg</code>, <code>MarkSyncSimulate.cfg</code>; rules in <code>formal/PROTOCOL-RULES.md</code>; full logs in <code>formal/logs/</code></td></tr>
+  <tr><td><b>Tooling</b></td><td>TLA+ with the TLC model checker ({{TLC_VERSION}}); LLM: Claude Opus 5.5 (Claude Code agent). Prompt log: <code>app/docs/TASK3-AI-LOG.md</code></td></tr>
+</table>
+
+<h2>1. What we modelled and why</h2>
+<p>MarkSync uses an off-the-shelf CRDT (Yjs), so, as the brief directs, we model the <b>system-level message-passing protocol</b> around it rather than Yjs's internal merge algorithm. That protocol is our own code: the browser <code>Replica</code> (<code>app/public/collaboration.js</code>, <code>app/public/app.js</code>) and the WebSocket server (<code>app/src/presence.ts</code>, <code>app/src/store.ts</code>). It decides how a client joins with a state vector, how local edits are numbered, batched, retried and acknowledged, how the server persists and fans out deltas, and how a client repairs itself after lost messages, reconnects or a tab refresh. Each rule in the model was first written in plain English with a code citation (<code>formal/PROTOCOL-RULES.md</code>), then translated into TLA+ with the LLM.</p>
+
+<h3>1.1 Abstractions</h3>
+<table>
+  <tr><th style="width:27%">Real system</th><th style="width:27%">Model</th><th>Justification</th></tr>
+  <tr><td>Markdown text; Yjs structs</td><td>Causal token <code>&lt;&lt;client, seq&gt;&gt;</code></td><td>The brief says not to model strings. Each local Yjs transaction becomes one token, named by its author and that author's <code>Replica.sequence</code>.</td></tr>
+  <tr><td>A node's Y.Doc</td><td><code>known[n]</code>: set of tokens integrated</td><td>Yjs is a CRDT, so integration is commutative, associative and idempotent. Set union has exactly these properties. We assume (and do not re-prove) that Yjs is correct.</td></tr>
+  <tr><td>Yjs state vector</td><td>The set <code>known[c]</code> carried in <code>join</code>/<code>resync</code></td><td>A state vector stores each author's highest <i>contiguous</i> clock, so it equals the set only if the set is prefix-closed. The invariant <code>CausalPrefix</code> checks this (see §3.1).</td></tr>
+  <tr><td><code>Replica.pending</code> map</td><td><code>pending[c]</code>: set of <code>&lt;&lt;seq, ops&gt;&gt;</code></td><td>Keeps the real keying, so the "delete only <code>pending[ack]</code>" rule and the "batch under the largest key" rule are modelled exactly.</td></tr>
+  <tr><td>A WebSocket (TCP)</td><td>Two FIFO channels per client, <code>toServer[c]</code> and <code>toClient[c]</code></td><td>Nothing is lost or reordered on an open socket. On close, everything in flight is discarded. Different clients interleave freely.</td></tr>
+  <tr><td>Timers (120 ms flush, 3 s heartbeat, 1–15 s backoff)</td><td>Actions enabled at any time; fairness for liveness</td><td>Removing timing only adds interleavings, so safety results carry over. For liveness, "the timer eventually fires" becomes a fairness condition.</td></tr>
+  <tr><td>Tab refresh</td><td>Covered by <code>Disconnect</code> + <code>Connect</code></td><td><code>persistRecovery()</code> runs synchronously in the same JS task as every edit, ack and batch, so the sessionStorage copy always equals the in-memory replica when a refresh can happen.</td></tr>
+  <tr><td>Access removed / rate limit</td><td><code>Revoke(c)</code></td><td>Server closes with 1008; the client never reconnects. Its unsent edits stay pending for ever (which the UI tells the user).</td></tr>
+</table>
+<p class="small">Out of scope: cursors/awareness, titles/versions, ping/pong, legacy non-incremental (protocol 1) clients, multiple documents (they are independent), and demotion to read-only (that client only stops sending, a behaviour the model already contains).</p>
+
+<h3>1.2 State and transitions</h3>
+<p>Variables: <code>clock</code>, <code>known</code>, <code>pending</code>, <code>connected</code>, <code>ready</code> (received a sync on this socket), <code>joined</code> (server processed a join on this socket), <code>revoked</code>, <code>toServer</code>, <code>toClient</code>. Actions, each tied to the code:</p>
+<table>
+  <tr><th style="width:20%">Action</th><th>Behaviour (code reference)</th></tr>
+  <tr><td><code>Edit(c)</code></td><td>Only when ready: <code>seq := clock+1</code>; add the token to <code>known[c]</code> and <code>pending[c]</code> (collaboration.js:22-27).</td></tr>
+  <tr><td><code>SendPending(c)</code></td><td><code>flush()</code>: merge all pending under the largest key and send <code>update{seq, ops}</code> (collaboration.js:49-58).</td></tr>
+  <tr><td><code>Heartbeat(c)</code></td><td>One timer tick (app.js:247-259). If not ready, resend <code>join</code>. Otherwise send the batched <code>update</code> (if any) and then <code>resync{vector}</code>.</td></tr>
+  <tr><td><code>Connect(c)</code> / <code>Disconnect(c)</code></td><td>Open a socket and send <code>join{vector}</code>. Close at any time, clearing both channels and <code>ready</code>/<code>joined</code>, while keeping the replica.</td></tr>
+  <tr><td><code>ClientReceive(c)</code></td><td>Integrate <code>sync.ops</code>, delete only the pending entry keyed by <code>ack</code>, set ready (app.js:186-232).</td></tr>
+  <tr><td><code>ServerSyncReply(c)</code></td><td>For a <code>join</code> (or a <code>resync</code> on a joined socket), reply with <code>known[Server] \ vec</code> (presence.ts:174-231).</td></tr>
+  <tr><td><code>ServerUpdate(c)</code></td><td>Persist the ops, ack the sender with <code>seq</code>, and send the delta to every other joined client (presence.ts:270-305, 123-136).</td></tr>
+  <tr><td><code>Revoke(c)</code></td><td>1008 close; <code>Connect</code> is disabled from then on.</td></tr>
+</table>
+
+<h2>2. Properties</h2>
+<table>
+  <tr><th style="width:22%">Property</th><th>TLA+ (abridged)</th><th style="width:36%">Meaning</th></tr>
+  <tr><td><b>Monotonicity</b></td><td><code>[][∀c: clock'[c] ≥ clock[c]]_vars</code><br><code>[][∀n: known[n] ⊆ known'[n]]_vars</code></td><td>Clocks never decrease; no node ever forgets an operation.</td></tr>
+  <tr><td><b>Convergence</b> (safety)</td><td><code>∀a,b ∈ Nodes: known[a] = known[b] ⇒ Doc(a) = Doc(b)</code></td><td>The brief's wording. Holds by construction, because <code>Doc</code> is a function of the set (see the critique, §4).</td></tr>
+  <tr><td><b>EventualConvergence</b> (liveness)</td><td><code>FaultsStop ⇒ ◇□(∀c: ¬revoked[c] ⇒ known[c] = known[Server] ∧ pending[c] = {})</code></td><td>If disconnects stop, every client with access ends with exactly the server's document and nothing pending. This is the substantive form of convergence.</td></tr>
+  <tr><td>AckedEditsDurable</td><td><code>OwnOps(c) \ PendingOps(c) ⊆ known[Server]</code></td><td>An edit leaves <code>pending</code> only once it is persisted.</td></tr>
+  <tr><td>PendingWellFormed</td><td><code>PendingOps(c) ⊆ OwnOps(c) ∩ known[c]</code></td><td>Pending holds only the client's own issued edits.</td></tr>
+  <tr><td>NoPhantomOps</td><td><code>known[c] \ OwnOps(c) ⊆ known[Server]</code></td><td>Others' edits arrive only via the server.</td></tr>
+  <tr><td>CausalPrefix</td><td><code>&lt;&lt;a,k&gt;&gt; ∈ known[n] ⇒ ∀j ≤ k: &lt;&lt;a,j&gt;&gt; ∈ known[n]</code></td><td>Every node's set is prefix-closed per author, so a Yjs state vector can represent it exactly.</td></tr>
+  <tr><td>RequestsAfterJoin</td><td><code>resync/update ∈ toServer[c] ⇒ joined[c]</code></td><td>The server's "invalid event" error path is unreachable.</td></tr>
+</table>
+
+<h2>3. Model checking results</h2>
+<p>Exhaustive runs use TLC breadth-first search on a {{CPU}} machine. Safety runs use client symmetry (<code>Permutations(Clients)</code>); the liveness run does not, because TLC does not support symmetry for liveness. <code>MaxChan</code> = 2 bounds each channel. "Nodes" counts the server.</p>
+{{RESULTS_TABLE}}
+<p><b>Reaching the brief's bounds (3 nodes, max clock 5).</b> We count nodes two ways. Server + 2 clients = 3 nodes is checked <i>exhaustively</i> up to MaxClock 3. With 3 clients (4 nodes), even MaxClock 2 is too large to finish on our machine. We stopped that run after 66 million distinct states with the queue still growing and no violation found. That is a partial result, listed for completeness. MaxClock 5 with 3 clients is far beyond exhaustive search, because each extra clock value multiplies the state space roughly tenfold. For that we use TLC's random simulation, which checks every invariant and action property on each step of {{SIM_TRACES}} random behaviours of up to 300 steps. Two details matter. (i) Left alone, a random walk soon revokes every client, after which nothing is enabled and traces end early. In simulation only, an <code>ACTION_CONSTRAINT</code> (<code>AtMostOneRevoked</code>) allows at most one revoked client; exhaustive runs keep unrestricted revocation. (ii) To show the deep states are actually reached, we ran a <i>witness</i>: TLC is asked to check the false "invariant" <code>NotAllEditsMade</code>. It reported a violation after a 184-step trace in which all three clients have made five edits (<code>formal/logs/witness-3c-m5.txt</code>). Simulation is evidence, not proof; the exhaustive runs are the proof, within their bounds.</p>
+<p><b>Bounds and what they mean.</b> <code>MaxChan</code> = 2 under-approximates a real socket, which has no length limit. Behaviours that need three or more messages queued on one channel are not explored. Every result holds only for the bounds shown. Liveness is checked without symmetry, at smaller bounds, because TLC must keep the whole state graph to find fair cycles.</p>
+
+<h3>3.1 Counter-examples found and how we resolved them</h3>
+<p><b>(1) Unordered network broke the state-vector abstraction (<code>CausalPrefix</code>).</b> The Attempt 1 model (LLM-generated) put all messages in one unordered, lossy set. When we added <code>CausalPrefix</code>, TLC produced a 14-step trace. <code>c1</code> sends <code>&lt;c1,1&gt;</code> and then <code>&lt;c1,2&gt;</code>; the server forwards both deltas to <code>c2</code>; the bag delivers the second first, so <code>c2</code> holds <code>{&lt;c1,2&gt;}</code> without <code>&lt;c1,1&gt;</code>. Real Yjs would buffer that struct and leave the state vector unchanged, so the model's <code>known</code> no longer matched a real state vector. <i>Resolution:</i> this is a flaw in the <b>model</b>, not the code. A WebSocket is a FIFO TCP stream, and the server emits the join reply and later deltas in processing order. We replaced the bag with per-socket FIFO channels, and made loss happen only on socket close. <code>CausalPrefix</code> now holds at every bound. The trace (Appendix A) shows the reorder in states 13–14.</p>
+<p><b>(2) Weak fairness gave a spurious starvation trace (<code>EventualConvergence</code>).</b> TLC reported a lasso in which <code>c2</code> loops resync → reply → receive for ever while <code>c1</code>'s update waits at the head of its queue. <code>ServerUpdate(c1)</code> needs room in <code>c2</code>'s channel, which <code>c2</code>'s loop keeps refilling, so the step is enabled only intermittently and weak fairness never forces it. <i>Resolution:</i> this is an artefact of the <code>MaxChan</code> bound, because a real server's <code>ws.send</code> never blocks. We use strong fairness for steps the bound can block. We also merged the LLM's three separate heartbeat actions into the single atomic <code>Heartbeat</code> that the code actually performs. That made the liveness check finish in under a minute; with the separate actions it had not finished after 10 minutes.</p>
+<p><b>(3) Planted bugs, to show the properties are not vacuous.</b> Each was checked on a copy of the spec:</p>
+<ul>
+  <li><b>M1</b>: a sync clears <i>all</i> pending entries instead of only <code>pending[ack]</code>. Result: <span class="fail">AckedEditsDurable violated</span> in 8 steps. A join reply (no ack) arrives after an edit, and the unsent edit is silently discarded (Appendix B).</li>
+  <li><b>M2</b>: the heartbeat no longer resends pending edits (only resync). Result: <span class="fail">EventualConvergence violated</span>. <code>c2</code>'s edit stays pending for ever while resyncs loop (Appendix C). This is the same class of bug that Task 2's chaos testing found ("reconnect-only recovery"), now caught by the model.</li>
+</ul>
+<p>No counter-example pointed to a flaw in the <i>shipped code</i>. The seq/ack design (batch under the largest key; delete only the acked key) is what keeps <code>AckedEditsDurable</code> true, and M1 shows the obvious simplification would lose data.</p>
+
+<h2>4. AI translation critique</h2>
+<p>We used Claude Opus 5.5 as a Claude Code agent with read access to the repository, in three logged attempts (<code>app/docs/TASK3-AI-LOG.md</code>). In Attempt 2 a second AI, the CodeRabbit PR reviewer, critiqued Attempt 1.</p>
+<p><b>Syntax was never the problem.</b> Every specification the LLM produced parsed in SANY and ran in TLC first time, including <code>EXCEPT</code>/<code>@</code> updates, set-builder notation, sequences and <code>WF</code>/<code>SF</code> fairness. TLA+'s rigid syntax suited it better than JavaScript did in Task 2: the grammar is small, the vocabulary is fixed, and an action is a pure relation with no callbacks, timers or <code>await</code> to get wrong. It was also good at translating local rules: from the code it correctly derived that <code>batch()</code> keys the merged update by the <i>largest</i> seq and that <code>receive()</code> deletes only <code>pending[ack]</code>. It stated <code>AckedEditsDurable</code> as the property this bookkeeping must protect. That is a real piece of causal reasoning about acknowledgements racing with new edits.</p>
+<p><b>Where it struggled was the meaning of the model: the abstraction and concurrency assumptions, not the notation.</b></p>
+<ol>
+  <li><b>Unsound network abstraction, stated confidently.</b> Attempt 1 modelled the network as an unordered lossy bag and claimed this was "sound for safety". It also claimed that a set of ops equals a Yjs state vector "because Yjs only integrates contiguously". The two claims contradict each other, and the LLM did not notice. TLC showed the problem in 14 steps once the second claim was written as an invariant. The LLM knew both facts but did not reason about how they interact.</li>
+  <li><b>Trivial convergence.</b> Because a document was modelled as a set, the brief's convergence property is a tautology. The LLM did say so, which is to its credit, but its first draft still listed it as a verified invariant next to the meaningful ones. The useful property, eventual convergence under fairness, came only when we pushed for it.</li>
+  <li><b>Concurrency subtleties around fairness.</b> Its first fairness assumption (weak fairness on every step) produced a starvation trace that came from the model's own channel bound, not the protocol. Diagnosing it needed the textbook distinction between "continuously enabled" and "infinitely often enabled". The LLM got there once given TLC's lasso trace, but it did not anticipate the problem. It had also split the heartbeat into three independent actions, which is less faithful to the code and made the liveness check infeasible.</li>
+  <li><b>Overclaiming in prose.</b> CodeRabbit (Attempt 2) caught Attempt 1 saying "every real behaviour is a model behaviour" while a state constraint was cutting off real states, and caught it missing the legacy-client code path. In Attempt 3 the agent's own planted-bug test silently checked the unmodified spec, because a <code>sed</code> pattern did not match. "No error found" would have been reported as evidence if we had not expected a failure.</li>
+</ol>
+<p><b>Why this was easier than Task 2, and why that is misleading.</b> In Task 2 the LLM's errors showed up as failing tests: wrong async ordering, chaos tests that did not exercise the fault they named. In Task 3 the checker gives exhaustive, immediate feedback on any property it is <i>given</i>, so getting the formal logic right was easy. The hard part moved to choosing what to state and whether the model is faithful, and no parser or checker can flag that. Every flaw we found was of that kind: a plausible abstraction (unordered network, decomposed heartbeat, weak fairness, set-as-vector) that read well and type-checked, but either proved less than claimed or failed for reasons unrelated to the protocol. Our process was: (1) write each rule in plain English with a code citation before translating; (2) turn every prose claim about the model into an invariant TLC can check (<code>CausalPrefix</code>, <code>RequestsAfterJoin</code>); (3) plant a bug for each property and require TLC to find it. With that in place the LLM was a fast and accurate translator. Without it, it would have handed us a "verified" model resting on an abstraction that its own invariant refutes.</p>
+
+<div class="page-break"></div>
+<h2>Appendix A — Counter-example (1): unordered network, Attempt 1 model + <code>CausalPrefix</code></h2>
+<p class="small">TLC <code>-difftrace</code>: after state 1, each state lists only the variables that changed (TLC prints the final state in full). Full log: <code>formal/logs/cex1-attempt1-causalprefix.txt</code>.</p>
+{{LOG:cex1-attempt1-causalprefix.txt}}
+
+<h2>Appendix B — Planted bug M1: clear all pending on any sync</h2>
+{{LOG:cex3-m1-clear-all-pending.txt}}
+
+<h2>Appendix C — Planted bug M2: heartbeat never resends pending</h2>
+{{LOG:cex4-m2-no-heartbeat-resend.txt}}
+
+<h2>Appendix D — Model checker output for the final model</h2>
+{{FINAL_LOGS}}
+
+<h2>Appendix E — Specification (<code>formal/MarkSyncProtocol.tla</code>)</h2>
+{{SPEC}}
+<h3>Configurations</h3>
+{{CFGS}}
+</body>
+</html>
