@@ -4,8 +4,8 @@ Record every LLM prompt used to produce or fix the formal specification, as it h
 
 ## Summary
 
-- **Models:** Claude Opus 5.5 as a Claude Code agent with repository access (Attempts 1–3). CodeRabbit's PR reviewer acted as a second AI critic in Attempt 2.
-- **Attempts:** 3 logged prompts. Every generated specification parsed and ran in TLC first time.
+- **Models:** Claude Opus 5.5 as a Claude Code agent with repository access (Attempts 1–4). CodeRabbit's PR reviewer acted as a second AI critic in Attempt 2.
+- **Attempts:** 4 logged prompts. Every generated specification parsed and ran in TLC first time.
 - **Recurring flaw:** never syntax; always the meaning of the model. Examples: an unordered network that contradicted the LLM's own claim that a set of ops equals a state vector, a convergence invariant that is true by construction, weak fairness that starved a client because of the model's own channel bound, and prose claims about soundness that went beyond what the bounds support.
 - **What caught them:** turning each prose claim into a TLC-checkable invariant (`CausalPrefix`, `RequestsAfterJoin`), planting a bug for each property, and a second reviewer.
 - **Verdict:** a fast and accurate translator from rules to TLA+ once the rules are written down with code citations. It cannot be trusted to choose the abstraction or to say what the model proves. See the critique in the Task 3 report (`app/output/pdf/marksync-task3-report.pdf`).
