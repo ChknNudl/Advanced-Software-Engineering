@@ -13,3 +13,12 @@ npm*
 npx*
 *.msi
 *.zip
+.env.*
+!.env.example
+.vscode
+.idea
+*.log
+coverage
+test-results
+README*
+*.md

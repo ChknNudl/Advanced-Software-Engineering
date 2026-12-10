@@ -1,6 +1,7 @@
 import { createWritingEditor } from './writing-editor.js';
 import { setupFormatting } from './formatting.js';
 import { setupWritingTools } from './writing-tools.js';
+import { setupSemanticAudit } from './semantic-audit.js';
 import { setupWorkspaceTools } from './workspace-tools.js';
 import { setupCommunity } from './community.js';
 import { Replica, RecoveryStore } from './collaboration.js';
@@ -26,7 +27,8 @@ let ready = false,
   deferred = [];
 let pending = new Map();
 let writing,
-  remotePeers = [];
+  remotePeers = [],
+  semanticAudit;
 const cursors = new CursorLayer($('markdown'));
 let invitation = new URLSearchParams(location.hash.slice(1)).get('invite');
 let shareTarget, creating, activeUser;
@@ -94,6 +96,7 @@ function status() {
   $('connection-state').classList.toggle('connection-paused', !ready);
   $('undo').disabled = !ready || !editing || !replica?.undo.canUndo();
   $('redo').disabled = !ready || !editing || !replica?.undo.canRedo();
+  semanticAudit?.refresh();
   persistRecovery();
 }
 function setEditing(value) {
@@ -418,6 +421,7 @@ async function openDocument(id) {
   const doc = await api(`/documents/${id}`);
   if (seq !== openSequence) return;
   stopSocket();
+  semanticAudit?.reset();
   current = doc;
   titleDirty = false;
   dirty = false;
@@ -1063,6 +1067,23 @@ const workspaceTools = setupWorkspaceTools({
 setupWritingTools({
   api,
   getContext: () => ({ current, saved: ready && !dirty && !pending.size }),
+});
+semanticAudit = setupSemanticAudit({
+  api,
+  getContext: () => ({ current, ready, pending: pending.size }),
+  notice,
+  onInjected: async (doc) => {
+    if (!current || current.id !== doc.id) return;
+    if (replica && !pending.size) {
+      const nextText = replica.text.toString();
+      if ($('markdown').value !== nextText) {
+        $('markdown').value = nextText;
+        writing?.update(nextText);
+      }
+      await preview();
+    }
+    status();
+  },
 });
 const publicRoute = setupCommunity({
   api,
