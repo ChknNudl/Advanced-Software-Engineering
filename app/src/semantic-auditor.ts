@@ -223,14 +223,17 @@ function findAuditBlockRange(
           ? line.slice(Math.min(line.length, listIndent))
           : line;
 
-    const fenceMatch = fenceCandidate.match(/^\s{0,3}(`{3,}|~{3,})(.*)$/);
-    const isBacktickFence = fenceMatch?.[1][0] === '`';
-    const hasBacktickInInfo =
-      isBacktickFence && (fenceMatch?.[2] ?? '').includes('`');
+    const fenceMatch = fenceCandidate.match(/^\s{0,3}(`{3,}|~{3,})/);
+    const fenceDelimiter = fenceMatch?.[1] ?? '';
+    const isBacktickFence = fenceDelimiter[0] === '`';
+    const afterFence = fenceMatch
+      ? fenceCandidate.slice(fenceMatch[0].length)
+      : '';
+    const hasBacktickInInfo = isBacktickFence && afterFence.includes('`');
     if (!fenceChar) {
       if (fenceMatch && !hasBacktickInInfo) {
-        fenceChar = fenceMatch[1][0] as '`' | '~';
-        fenceLen = fenceMatch[1].length;
+        fenceChar = fenceDelimiter[0] as '`' | '~';
+        fenceLen = fenceDelimiter.length;
         if (listMatch) {
           listIndent = currentListIndent;
         }
