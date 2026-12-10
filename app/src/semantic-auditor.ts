@@ -252,8 +252,13 @@ function findAuditBlockRange(
       continue;
     }
 
+    const leadingSpaces = line.match(/^ */)?.[0].length ?? 0;
     const isIndentedCodeLine =
-      listIndent === null && /^(?: {4,}|\t)/.test(line);
+      listIndent === null
+        ? /^(?: {4,}|\t)/.test(line)
+        : !listMatch &&
+          (leadingSpaces >= listIndent + 4 ||
+            line.slice(listIndent).startsWith('\t'));
     if (!isIndentedCodeLine) {
       const trimmedLine = line.trim();
       if (trimmedLine === AUDIT_START) {
