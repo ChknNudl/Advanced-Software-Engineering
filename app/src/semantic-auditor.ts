@@ -252,12 +252,16 @@ function findAuditBlockRange(
       continue;
     }
 
-    const trimmedLine = line.trim();
-    if (trimmedLine === AUDIT_START) {
-      starts.push(lineStart + line.indexOf(AUDIT_START));
-    }
-    if (trimmedLine === AUDIT_END) {
-      ends.push(lineStart + line.indexOf(AUDIT_END) + AUDIT_END.length);
+    const isIndentedCodeLine =
+      listIndent === null && /^(?: {4,}|\t)/.test(line);
+    if (!isIndentedCodeLine) {
+      const trimmedLine = line.trim();
+      if (trimmedLine === AUDIT_START) {
+        starts.push(lineStart + line.indexOf(AUDIT_START));
+      }
+      if (trimmedLine === AUDIT_END) {
+        ends.push(lineStart + line.indexOf(AUDIT_END) + AUDIT_END.length);
+      }
     }
   }
 

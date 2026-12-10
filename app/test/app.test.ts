@@ -1793,6 +1793,44 @@ test('semantic auditor local mode, provider consent/ownership, and Yjs injection
     const afterInlineInject = f.store.document(inlineExampleDoc.id)!.markdown;
     assert.match(afterInlineInject, /Keep this middle paragraph\./);
 
+    // Four-space indented code blocks containing markers must survive injection
+    const indentedExample = [
+      '    <!-- semantic-audit:start -->',
+      '    Indented example body',
+      '    <!-- semantic-audit:end -->',
+    ].join('\n');
+    const indentedDocRes = await f.request(
+      '/documents',
+      'POST',
+      {
+        title: 'Indented Block Notes',
+        markdown: `Example:\n\n${indentedExample}`,
+      },
+      owner,
+    );
+    assert.equal(indentedDocRes.status, 201);
+    const indentedDoc = await indentedDocRes.json();
+    const indentedAuditRes = await f.request(
+      `/documents/${indentedDoc.id}/audit`,
+      'POST',
+      { markdown: indentedDoc.markdown, consent: true },
+      owner,
+    );
+    assert.equal(indentedAuditRes.status, 200);
+    const indentedAudit = await indentedAuditRes.json();
+    const indentedInjectRes = await f.request(
+      `/documents/${indentedDoc.id}/audit/inject`,
+      'POST',
+      { report: indentedAudit.report, contentHash: indentedAudit.contentHash },
+      owner,
+    );
+    assert.equal(indentedInjectRes.status, 201);
+    const afterIndentedInject = f.store.document(indentedDoc.id)!.markdown;
+    assert.match(
+      afterIndentedInject,
+      / {4}<!-- semantic-audit:start -->\n {4}Indented example body\n {4}<!-- semantic-audit:end -->/,
+    );
+
     // Local fallback mode works without provider config and flags risky terms
     const localFixture = await fixture({ assistant: {} });
     try {
