@@ -5,6 +5,7 @@ import { setupWorkspaceTools } from './workspace-tools.js';
 import { setupCommunity } from './community.js';
 import { Replica, RecoveryStore } from './collaboration.js';
 import { CursorLayer } from './cursors.js';
+import { setupPolls } from './polls.js';
 const $ = (id) => document.getElementById(id);
 let signup = false,
   current = null,
@@ -30,6 +31,18 @@ const cursors = new CursorLayer($('markdown'));
 let invitation = new URLSearchParams(location.hash.slice(1)).get('invite');
 let shareTarget, creating, activeUser;
 const canEdit = () => current && ['owner', 'edit'].includes(current.role);
+// Poll widget: reads votes from the shared document; voting goes through the
+// server (a `vote` message), never through a direct write to the document.
+const polls = setupPolls({
+  root: $('preview'),
+  getReplica: () => replica,
+  getUserId: () => activeUser?.id,
+  canVote: () => !!(ready && socket?.readyState === WebSocket.OPEN),
+  sendVote: (pollId, option) => {
+    if (ready && socket?.readyState === WebSocket.OPEN)
+      socket.send(JSON.stringify({ type: 'vote', pollId, option }));
+  },
+});
 async function api(path, method = 'GET', body) {
   const res = await fetch('/api' + path, {
     method,
@@ -127,6 +140,7 @@ async function preview() {
     if (seq === previewSequence) {
       $('preview').innerHTML = result.html;
       contents();
+      polls.render();
     }
   } catch (error) {
     if (seq === previewSequence) notice(error);
@@ -228,6 +242,7 @@ function sync(message) {
   setEditing(editing);
   status();
   cursors.render(replica);
+  polls.refresh();
   if (textChanged || first) schedulePreview();
   if (first) flush();
 }
@@ -276,6 +291,7 @@ function connect() {
     if (message.type === 'pong')
       $('heartbeat').textContent =
         `Two-way connection verified at ${new Date().toLocaleTimeString()}`;
+    if (message.type === 'poll-error') notice(new Error(message.error));
     if (message.type === 'error') {
       ready = false;
       $('markdown').readOnly = true;
@@ -290,6 +306,7 @@ function connect() {
     cursors.set([], replica);
     workspaceTools.presence([]);
     status();
+    polls.refresh();
     $('heartbeat').textContent = 'Connection paused';
     remotePeers = [];
     writing.showPeers([], replica);
