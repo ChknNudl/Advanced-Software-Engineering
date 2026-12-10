@@ -96,3 +96,20 @@ complete task 3. make sure tags and pdf are done
 - **A tooling slip in the agent's own verification.** The first planted-bug test used a `sed` pattern that silently did not match. TLC was therefore checking the _unmodified_ model and reporting no error. The agent noticed only because a violation was expected and did not appear. It redid the edit in Python and asserted that the target text was present.
 
 **Fix:** FIFO channels (faithful to TCP); strong fairness for steps the channel bound can block, with the reason recorded in the spec; one atomic `Heartbeat` action, as in the code (liveness then checked in 40 s); mutation tests with an explicit check that the edit applied. Two planted bugs were then each caught: clearing all pending on any sync breaks `AckedEditsDurable` (8 steps), and a heartbeat that never resends pending breaks `EventualConvergence`.
+
+### Attempt 4 — 2026-12-10, Claude Opus 5.5 (Claude Code agent, VS Code)
+
+**Prompt:**
+
+```text
+check the task 3 pr and fix accordingly
+```
+
+**Output summary:** The agent read the human review on PR #24. The reviewer raised two limitations. The agent checked both against the code, then added them to `PROTOCOL-RULES.md` and to a new §1.3 of the report, and rebuilt the PDF. The model was not changed.
+
+**Flaws found (by the human reviewer, in Attempt 3's claims):**
+
+- **State vector ≠ document.** Attempt 3 said the set of ops and the state vector "carry exactly the same information". A Yjs state vector does not record deletions (they live in a delete set and do not advance the clock), so equal vectors can hide different text. The code repairs missed deletions anyway, because `Y.encodeStateAsUpdate(doc, vector)` always sends the whole delete set. The model does not show this.
+- **Refresh is not always `Disconnect` + `Connect`.** `RecoveryStore.save()` deletes the recovery copy once nothing is pending, so a refresh after everything is acknowledged starts a fresh replica with `sequence = 0`. The agent confirmed this is safe (new Yjs client ID; acks go only to the sender's socket) but out of the model's scope.
+
+**Critique note:** Both flaws are the same kind as before: confident prose about what the abstraction covers. The LLM had read the code that refutes both claims, and a human reviewer still had to catch them.

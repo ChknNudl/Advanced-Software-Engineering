@@ -51,11 +51,11 @@
   <tr><th style="width:27%">Real system</th><th style="width:27%">Model</th><th>Justification</th></tr>
   <tr><td>Markdown text; Yjs structs</td><td>Causal token <code>&lt;&lt;client, seq&gt;&gt;</code></td><td>The brief says not to model strings. Each local Yjs transaction becomes one token, named by its author and that author's <code>Replica.sequence</code>.</td></tr>
   <tr><td>A node's Y.Doc</td><td><code>known[n]</code>: set of tokens integrated</td><td>Yjs is a CRDT, so integration is commutative, associative and idempotent. Set union has exactly these properties. We assume (and do not re-prove) that Yjs is correct.</td></tr>
-  <tr><td>Yjs state vector</td><td>The set <code>known[c]</code> carried in <code>join</code>/<code>resync</code></td><td>A state vector stores each author's highest <i>contiguous</i> clock, so it equals the set only if the set is prefix-closed. The invariant <code>CausalPrefix</code> checks this (see §3.1).</td></tr>
+  <tr><td>Yjs state vector</td><td>The set <code>known[c]</code> carried in <code>join</code>/<code>resync</code></td><td>A state vector stores each author's highest <i>contiguous</i> clock, so it equals the set only if the set is prefix-closed. The invariant <code>CausalPrefix</code> checks this (see §3.1). It does <b>not</b> record deletions (see §1.3).</td></tr>
   <tr><td><code>Replica.pending</code> map</td><td><code>pending[c]</code>: set of <code>&lt;&lt;seq, ops&gt;&gt;</code></td><td>Keeps the real keying, so the "delete only <code>pending[ack]</code>" rule and the "batch under the largest key" rule are modelled exactly.</td></tr>
   <tr><td>A WebSocket (TCP)</td><td>Two FIFO channels per client, <code>toServer[c]</code> and <code>toClient[c]</code></td><td>Nothing is lost or reordered on an open socket. On close, everything in flight is discarded. Different clients interleave freely.</td></tr>
   <tr><td>Timers (120 ms flush, 3 s heartbeat, 1–15 s backoff)</td><td>Actions enabled at any time; fairness for liveness</td><td>Removing timing only adds interleavings, so safety results carry over. For liveness, "the timer eventually fires" becomes a fairness condition.</td></tr>
-  <tr><td>Tab refresh</td><td>Covered by <code>Disconnect</code> + <code>Connect</code></td><td><code>persistRecovery()</code> runs synchronously in the same JS task as every edit, ack and batch, so the sessionStorage copy always equals the in-memory replica when a refresh can happen.</td></tr>
+  <tr><td>Tab refresh</td><td>Covered by <code>Disconnect</code> + <code>Connect</code> <i>while edits are pending</i></td><td><code>persistRecovery()</code> runs synchronously in the same JS task as every edit, ack and batch, so the sessionStorage copy always equals the in-memory replica when a refresh can happen. Once nothing is pending the copy is deleted, so that case is not covered (see §1.3).</td></tr>
   <tr><td>Access removed / rate limit</td><td><code>Revoke(c)</code></td><td>Server closes with 1008; the client never reconnects. Its unsent edits stay pending for ever (which the UI tells the user).</td></tr>
 </table>
 <p class="small">Out of scope: cursors/awareness, titles/versions, ping/pong, legacy non-incremental (protocol 1) clients, multiple documents (they are independent), and demotion to read-only (that client only stops sending, a behaviour the model already contains).</p>
@@ -74,6 +74,10 @@
   <tr><td><code>Revoke(c)</code></td><td>1008 close; <code>Connect</code> is disabled from then on.</td></tr>
 </table>
 
+<h3>1.3 Limitations of the abstraction</h3>
+<p><b>State vectors do not capture deletions.</b> In Yjs a deletion creates no new struct and does not advance the author's clock; it is kept in a separate delete set. Two documents can therefore have the <i>same</i> state vector and <i>different</i> text, if one has integrated a deletion the other has not. The model gives every edit, insert or delete, its own token and clock value, so in the model equal vectors imply equal documents. That is stronger than the real system, and <code>CausalPrefix</code> and <code>Convergence</code> say nothing about missed deletions. The code does repair them: every <code>join</code>/<code>resync</code> reply is <code>Y.encodeStateAsUpdate(doc, vector)</code>, which always carries the server's whole delete set whatever the vector says. We argue that from the code; it is not model-checked.</p>
+<p><b>The recovery copy is not always kept across a refresh.</b> <code>RecoveryStore.save()</code> removes the sessionStorage copy once nothing is pending and the title is clean. A refresh after every edit has been acknowledged therefore starts a fresh <code>Replica</code>: empty document, empty state vector and <code>sequence</code> reset to 0. That is not <code>Disconnect</code> + <code>Connect</code>, which would keep <code>clock[c]</code> and <code>known[c]</code>; it behaves like a new client joining. It is safe in the code, because the new Y.Doc has a new Yjs client ID (so its ops cannot collide with the old ones) and the server echoes <code>seq</code> only as the ack on the sender's own socket (so a reused <code>seq</code> cannot remove the wrong pending entry). But the model does not include it, and <code>Monotonicity</code> holds only within one page load.</p>
+
 <h2>2. Properties</h2>
 <table>
   <tr><th style="width:22%">Property</th><th>TLA+ (abridged)</th><th style="width:36%">Meaning</th></tr>
@@ -83,7 +87,7 @@
   <tr><td>AckedEditsDurable</td><td><code>OwnOps(c) \ PendingOps(c) ⊆ known[Server]</code></td><td>An edit leaves <code>pending</code> only once it is persisted.</td></tr>
   <tr><td>PendingWellFormed</td><td><code>PendingOps(c) ⊆ OwnOps(c) ∩ known[c]</code></td><td>Pending holds only the client's own issued edits.</td></tr>
   <tr><td>NoPhantomOps</td><td><code>known[c] \ OwnOps(c) ⊆ known[Server]</code></td><td>Others' edits arrive only via the server.</td></tr>
-  <tr><td>CausalPrefix</td><td><code>&lt;&lt;a,k&gt;&gt; ∈ known[n] ⇒ ∀j ≤ k: &lt;&lt;a,j&gt;&gt; ∈ known[n]</code></td><td>Every node's set is prefix-closed per author, so a Yjs state vector can represent it exactly.</td></tr>
+  <tr><td>CausalPrefix</td><td><code>&lt;&lt;a,k&gt;&gt; ∈ known[n] ⇒ ∀j ≤ k: &lt;&lt;a,j&gt;&gt; ∈ known[n]</code></td><td>Every node's set is prefix-closed per author, so a Yjs state vector can represent it (insertions only; see §1.3).</td></tr>
   <tr><td>RequestsAfterJoin</td><td><code>resync/update ∈ toServer[c] ⇒ joined[c]</code></td><td>The server's "invalid event" error path is unreachable.</td></tr>
 </table>
 
