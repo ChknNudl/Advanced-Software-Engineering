@@ -1762,6 +1762,37 @@ test('semantic auditor local mode, provider consent/ownership, and Yjs injection
     );
     assert.equal(badInject.status, 400);
 
+    // Inline marker mentions in prose must not be treated as a block boundary
+    const inlineExampleDocRes = await f.request(
+      '/documents',
+      'POST',
+      {
+        title: 'Template Notes',
+        markdown:
+          'Use `<!-- semantic-audit:start -->` and `<!-- semantic-audit:end -->` in examples.\n\nKeep this middle paragraph.',
+      },
+      owner,
+    );
+    assert.equal(inlineExampleDocRes.status, 201);
+    const inlineExampleDoc = await inlineExampleDocRes.json();
+    const inlineAuditRes = await f.request(
+      `/documents/${inlineExampleDoc.id}/audit`,
+      'POST',
+      { markdown: inlineExampleDoc.markdown, consent: true },
+      owner,
+    );
+    assert.equal(inlineAuditRes.status, 200);
+    const inlineAudit = await inlineAuditRes.json();
+    const inlineInjectRes = await f.request(
+      `/documents/${inlineExampleDoc.id}/audit/inject`,
+      'POST',
+      { report: inlineAudit.report, contentHash: inlineAudit.contentHash },
+      owner,
+    );
+    assert.equal(inlineInjectRes.status, 201);
+    const afterInlineInject = f.store.document(inlineExampleDoc.id)!.markdown;
+    assert.match(afterInlineInject, /Keep this middle paragraph\./);
+
     // Local fallback mode works without provider config and flags risky terms
     const localFixture = await fixture({ assistant: {} });
     try {

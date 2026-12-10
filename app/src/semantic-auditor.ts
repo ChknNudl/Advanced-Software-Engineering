@@ -252,20 +252,12 @@ function findAuditBlockRange(
       continue;
     }
 
-    let searchFrom = 0;
-    while (searchFrom <= line.length) {
-      const sIdx = line.indexOf(AUDIT_START, searchFrom);
-      if (sIdx === -1) break;
-      starts.push(lineStart + sIdx);
-      searchFrom = sIdx + AUDIT_START.length;
+    const trimmedLine = line.trim();
+    if (trimmedLine === AUDIT_START) {
+      starts.push(lineStart + line.indexOf(AUDIT_START));
     }
-
-    searchFrom = 0;
-    while (searchFrom <= line.length) {
-      const eIdx = line.indexOf(AUDIT_END, searchFrom);
-      if (eIdx === -1) break;
-      ends.push(lineStart + eIdx + AUDIT_END.length);
-      searchFrom = eIdx + AUDIT_END.length;
+    if (trimmedLine === AUDIT_END) {
+      ends.push(lineStart + line.indexOf(AUDIT_END) + AUDIT_END.length);
     }
   }
 
