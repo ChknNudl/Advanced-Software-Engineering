@@ -6,7 +6,7 @@ type Md = InstanceType<typeof MarkdownIt>;
 
 /** What the tokenizer extracts from one poll block. */
 export type PollData = {
-  id: string; // stable ID derived from the question; the key for votes
+  id: string; // stable ID derived from the question and options; the key for votes
   question: string;
   options: string[];
 };
@@ -93,7 +93,9 @@ export function pollPlugin(md: Md): void {
   );
 
   // ID RULE: runs once after all blocks are tokenized. A poll's ID is a hash of
-  // its question, plus a counter when the same question appears twice.
+  // its question and options, plus a counter when an identical poll appears
+  // twice. Changing or reordering options gives a new ID, so old votes never
+  // end up attached to a different option.
   md.core.ruler.push('pollIds', (state) => {
     const seen = new Map<string, number>();
     for (const token of state.tokens) {
