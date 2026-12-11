@@ -42,3 +42,4 @@ Thumbs.db
 # TLC model-checker output
 /formal/states/
 /formal/*_TTrace_*
+/formal/report/report.built.html

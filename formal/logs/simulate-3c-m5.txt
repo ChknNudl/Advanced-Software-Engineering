@@ -1,0 +1,43 @@
+$ java -XX:+UseParallelGC -Dtlc2.TLC.stopAfter=900 -cp tla2tools.jar tlc2.TLC -config MarkSyncSimulate.cfg -simulate -depth 300 -workers 20 MarkSyncProtocol.tla
+TLC2 Version 2026.11.15.002146 (rev: bc1b506)
+Running Random Simulation with seed 3087677684630393649 with 20 workers on 32 cores with 7282MB heap and 64MB offheap memory [pid: 20616] (Windows 11 10.0 amd64, Oracle Corporation 25.0.1 64bit).
+Parsing file MarkSyncProtocol.tla
+Parsing file Naturals.tla (jar:tla2tools.jar!/tla2sany/StandardModules/Naturals.tla)
+Parsing file Sequences.tla (jar:tla2tools.jar!/tla2sany/StandardModules/Sequences.tla)
+Parsing file FiniteSets.tla (jar:tla2tools.jar!/tla2sany/StandardModules/FiniteSets.tla)
+Parsing file TLC.tla (jar:tla2tools.jar!/tla2sany/StandardModules/TLC.tla)
+Parsing file _TLCTrace.tla (jar:tla2tools.jar!/tla2sany/StandardModules/_TLCTrace.tla)
+Parsing file TLCExt.tla (jar:tla2tools.jar!/tla2sany/StandardModules/TLCExt.tla)
+Parsing file Integers.tla (jar:tla2tools.jar!/tla2sany/StandardModules/Integers.tla)
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module Integers
+Semantic processing of module TLCExt
+Semantic processing of module _TLCTrace
+Semantic processing of module MarkSyncProtocol
+Linting of module TLCExt
+Linting of module _TLCTrace
+Linting of module MarkSyncProtocol
+Starting... (2026-12-09 13:20:38)
+Computed 1 initial states...
+Finished computing initial states: 1 distinct state generated at 2026-12-09 13:20:39.
+Progress: 20759865 states checked, 57442 traces generated (trace length: mean=216, var(x)=7071, sd=84)
+Progress: 31643106 states checked, 87555 traces generated (trace length: mean=216, var(x)=7066, sd=84)
+Progress: 42004105 states checked, 116225 traces generated (trace length: mean=216, var(x)=7063, sd=84)
+Progress: 52895835 states checked, 146357 traces generated (trace length: mean=216, var(x)=7062, sd=84)
+Progress: 63605438 states checked, 175987 traces generated (trace length: mean=216, var(x)=7061, sd=84)
+Progress: 74665910 states checked, 206588 traces generated (trace length: mean=216, var(x)=7060, sd=84)
+Progress: 85753263 states checked, 237264 traces generated (trace length: mean=216, var(x)=7060, sd=84)
+Progress: 97836734 states checked, 270693 traces generated (trace length: mean=216, var(x)=7059, sd=84)
+Progress: 109970651 states checked, 304265 traces generated (trace length: mean=216, var(x)=7059, sd=84)
+Progress: 122274602 states checked, 338305 traces generated (trace length: mean=216, var(x)=7059, sd=84)
+Progress: 133907802 states checked, 370489 traces generated (trace length: mean=216, var(x)=7058, sd=84)
+Progress: 147103689 states checked, 406999 traces generated (trace length: mean=216, var(x)=7058, sd=84)
+Progress: 159016724 states checked, 439959 traces generated (trace length: mean=216, var(x)=7058, sd=84)
+Progress: 170294661 states checked, 471160 traces generated (trace length: mean=216, var(x)=7058, sd=84)
+Progress: 181264388 states checked, 501506 traces generated (trace length: mean=216, var(x)=7058, sd=84)
+The number of states generated: 181264388
+Simulation using seed 3087677684630393649 and aril 0
+Finished in 15min 00s at (2026-12-09 13:35:39)

@@ -1,0 +1,36 @@
+$ java -XX:+UseParallelGC -cp tla2tools.jar tlc2.TLC -config cfg/Safety_2c_m2.cfg -workers 4 MarkSyncProtocol.tla
+TLC2 Version 2026.11.15.002146 (rev: bc1b506)
+Running breadth-first search Model-Checking with fp 50 and seed 4684930800918427226 with 4 workers on 32 cores with 5461MB heap and 64MB offheap memory [pid: 12600] (Windows 11 10.0 amd64, Oracle Corporation 25.0.1 64bit, MSBDiskFPSet, DiskStateQueue).
+Parsing file MarkSyncProtocol.tla
+Parsing file Naturals.tla (jar:tla2tools.jar!/tla2sany/StandardModules/Naturals.tla)
+Parsing file Sequences.tla (jar:tla2tools.jar!/tla2sany/StandardModules/Sequences.tla)
+Parsing file FiniteSets.tla (jar:tla2tools.jar!/tla2sany/StandardModules/FiniteSets.tla)
+Parsing file TLC.tla (jar:tla2tools.jar!/tla2sany/StandardModules/TLC.tla)
+Parsing file _TLCTrace.tla (jar:tla2tools.jar!/tla2sany/StandardModules/_TLCTrace.tla)
+Parsing file TLCExt.tla (jar:tla2tools.jar!/tla2sany/StandardModules/TLCExt.tla)
+Parsing file Integers.tla (jar:tla2tools.jar!/tla2sany/StandardModules/Integers.tla)
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module Integers
+Semantic processing of module TLCExt
+Semantic processing of module _TLCTrace
+Semantic processing of module MarkSyncProtocol
+Linting of module TLCExt
+Linting of module _TLCTrace
+Linting of module MarkSyncProtocol
+Starting... (2026-12-09 12:45:58)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-12-09 12:45:58.
+Progress(20) at 2026-12-09 12:46:01: 557,089 states generated (557,089 s/min), 111,830 distinct states found (111,830 ds/min), 40,438 states left on queue.
+Progress(32) at 2026-12-09 12:47:01: 12,418,780 states generated (11,861,691 s/min), 1,756,676 distinct states found (1,644,846 ds/min), 117,152 states left on queue.
+Model checking completed. No error has been found.
+  Estimates of the probability that TLC did not check all reachable states
+  because two distinct states had the same fingerprint:
+  calculated (optimistic):  val = 1.6E-6
+  based on the actual fingerprints:  val = 2.1E-7
+15810609 states generated, 2103545 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 46.
+The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 9 and the 95th percentile is 3).
+Finished in 01min 21s at (2026-12-09 12:47:19)

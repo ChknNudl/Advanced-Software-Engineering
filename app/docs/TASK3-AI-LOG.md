@@ -4,7 +4,11 @@ Record every LLM prompt used to produce or fix the formal specification, as it h
 
 ## Summary
 
-<!-- Fill in at the end: models used, number of attempts, main recurring flaws, overall verdict. -->
+- **Models:** Claude Opus 5.5 as a Claude Code agent with repository access (Attempts 1–4). CodeRabbit's PR reviewer acted as a second AI critic in Attempt 2.
+- **Attempts:** 4 logged prompts. Every generated specification parsed and ran in TLC first time.
+- **Recurring flaw:** never syntax; always the meaning of the model. Examples: an unordered network that contradicted the LLM's own claim that a set of ops equals a state vector, a convergence invariant that is true by construction, weak fairness that starved a client because of the model's own channel bound, and prose claims about soundness that went beyond what the bounds support.
+- **What caught them:** turning each prose claim into a TLC-checkable invariant (`CausalPrefix`, `RequestsAfterJoin`), planting a bug for each property, and a second reviewer.
+- **Verdict:** a fast and accurate translator from rules to TLA+ once the rules are written down with code citations. It cannot be trusted to choose the abstraction or to say what the model proves. See the critique in the Task 3 report (`app/output/pdf/marksync-task3-report.pdf`).
 
 ## Attempts
 
@@ -71,3 +75,41 @@ look at the coderabbit suggested fixes and address them
 **Fix:** Narrowed the soundness claim to protocol-2 clients within the configured bounds. Listed non-incremental clients as out of scope. Split server rule 4 into "access removed" and "demoted to read-only". Ran Prettier on this file.
 
 **Critique note:** The model itself was not wrong. The flaws were in the prose claims about what the model covers. The first LLM overstated how much the model proves, and a second LLM caught it. Both still needed checking against the code by hand.
+
+### Attempt 3 — 2026-12-09, Claude Opus 5.5 (Claude Code agent, VS Code)
+
+**Prompt:**
+
+```text
+complete task 3. make sure tags and pdf are done
+```
+
+**Output summary:** The agent reread the brief, the merged model and the client/server code. It then reworked `MarkSyncProtocol.tla`: per-socket FIFO channels replaced the unordered bag, `Drop` was removed (loss happens only on socket close), the heartbeat became one atomic `Heartbeat` action matching `repairMessages()`, and `Revoke` (1008 close, no reconnect) was added. It also added the `CausalPrefix` and `RequestsAfterJoin` invariants, the `EventualConvergence` liveness property with a `FairSpec`, and client symmetry. It argued, from the synchronous `persistRecovery()` calls, that tab-refresh restore is covered by `Disconnect`. Finally it wrote the liveness/simulation configs, saved TLC logs and built the PDF report.
+
+**Did TLC accept it?** Every version parsed first time. TLC found three violations along the way (below), two of them in the AI's own earlier modelling choices.
+
+**Flaws found:**
+
+- **Attempt 1's network abstraction was too loose for its own claims.** Attempt 1 said a set of ops is equivalent to a Yjs state vector "because Yjs only integrates each client's ops contiguously", but nothing in the model enforced it. The agent wrote `CausalPrefix` to check the claim. On the Attempt 1 model TLC gave a 14-step trace in which peer `c2` integrates `<c1,2>` before `<c1,1>`, because two deltas in the unordered bag were delivered out of order. The real WebSocket is FIFO, so this was a modelling flaw, not a code bug.
+- **First fairness choice was wrong.** With weak fairness on every protocol step, TLC reported an `EventualConvergence` violation: `c2`'s resync loop keeps its channel refilling, so `ServerUpdate(c1)` is never _continuously_ enabled and `c1`'s edit starves. The cause is the `MaxChan` bound (a real socket never blocks a send), not the protocol.
+- **Decomposed heartbeat.** The model inherited from Attempt 1 split one heartbeat tick into separate `RetryJoin`/`SendPending`/`Resync` actions. Under strong fairness, the liveness check on a 19k-state graph had not finished after more than 10 minutes.
+- **A tooling slip in the agent's own verification.** The first planted-bug test used a `sed` pattern that silently did not match. TLC was therefore checking the _unmodified_ model and reporting no error. The agent noticed only because a violation was expected and did not appear. It redid the edit in Python and asserted that the target text was present.
+
+**Fix:** FIFO channels (faithful to TCP); strong fairness for steps the channel bound can block, with the reason recorded in the spec; one atomic `Heartbeat` action, as in the code (liveness then checked in 40 s); mutation tests with an explicit check that the edit applied. Two planted bugs were then each caught: clearing all pending on any sync breaks `AckedEditsDurable` (8 steps), and a heartbeat that never resends pending breaks `EventualConvergence`.
+
+### Attempt 4 — 2026-12-10, Claude Opus 5.5 (Claude Code agent, VS Code)
+
+**Prompt:**
+
+```text
+check the task 3 pr and fix accordingly
+```
+
+**Output summary:** The agent read the human review on PR #24. The reviewer raised two limitations. The agent checked both against the code, then added them to `PROTOCOL-RULES.md` and to a new §1.3 of the report, and rebuilt the PDF. The model was not changed.
+
+**Flaws found (by the human reviewer, in Attempt 3's claims):**
+
+- **State vector ≠ document.** Attempt 3 said the set of ops and the state vector "carry exactly the same information". A Yjs state vector does not record deletions (they live in a delete set and do not advance the clock), so equal vectors can hide different text. The code repairs missed deletions anyway, because `Y.encodeStateAsUpdate(doc, vector)` always sends the whole delete set. The model does not show this.
+- **Refresh is not always `Disconnect` + `Connect`.** `RecoveryStore.save()` deletes the recovery copy once nothing is pending, so a refresh after everything is acknowledged starts a fresh replica with `sequence = 0`. The agent confirmed this is safe (new Yjs client ID; acks go only to the sender's socket) but out of the model's scope.
+
+**Critique note:** Both flaws are the same kind as before: confident prose about what the abstraction covers. The LLM had read the code that refutes both claims, and a human reviewer still had to catch them.

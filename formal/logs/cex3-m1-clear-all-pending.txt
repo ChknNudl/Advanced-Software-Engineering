@@ -1,0 +1,80 @@
+TLC2 Version 2026.11.15.002146 (rev: bc1b506)
+Warning: Please run the Java VM, which executes TLC with a throughput optimized garbage collector, by passing the "-XX:+UseParallelGC" property.
+(Use the -nowarning option to disable this warning.)
+Running breadth-first search Model-Checking with fp 93 and seed 2740802043105785816 with 1 worker on 32 cores with 3072MB heap and 64MB offheap memory [pid: 29516] (Windows 11 10.0 amd64, Oracle Corporation 25.0.1 64bit, MSBDiskFPSet, DiskStateQueue).
+Parsing file MarkSyncProtocol.tla
+Parsing file Naturals.tla (jar:tla2tools.jar!/tla2sany/StandardModules/Naturals.tla)
+Parsing file Sequences.tla (jar:tla2tools.jar!/tla2sany/StandardModules/Sequences.tla)
+Parsing file FiniteSets.tla (jar:tla2tools.jar!/tla2sany/StandardModules/FiniteSets.tla)
+Parsing file TLC.tla (jar:tla2tools.jar!/tla2sany/StandardModules/TLC.tla)
+Parsing file _TLCTrace.tla (jar:tla2tools.jar!/tla2sany/StandardModules/_TLCTrace.tla)
+Parsing file TLCExt.tla (jar:tla2tools.jar!/tla2sany/StandardModules/TLCExt.tla)
+Parsing file Integers.tla (jar:tla2tools.jar!/tla2sany/StandardModules/Integers.tla)
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module Integers
+Semantic processing of module TLCExt
+Semantic processing of module _TLCTrace
+Semantic processing of module MarkSyncProtocol
+Linting of module TLCExt
+Linting of module _TLCTrace
+Linting of module MarkSyncProtocol
+Starting... (2026-12-09 12:28:40)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-12-09 12:28:41.
+Error: Invariant AckedEditsDurable is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ ready = (c1 :> FALSE @@ c2 :> FALSE)
+/\ clock = (c1 :> 0 @@ c2 :> 0)
+/\ pending = (c1 :> {} @@ c2 :> {})
+/\ toServer = (c1 :> <<>> @@ c2 :> <<>>)
+/\ toClient = (c1 :> <<>> @@ c2 :> <<>>)
+/\ revoked = (c1 :> FALSE @@ c2 :> FALSE)
+/\ joined = (c1 :> FALSE @@ c2 :> FALSE)
+/\ known = (c1 :> {} @@ c2 :> {} @@ "server" :> {})
+/\ connected = (c1 :> FALSE @@ c2 :> FALSE)
+
+State 2: <Connect(c1) line 110, col 3 to line 113, col 74 of module MarkSyncProtocol>
+/\ toServer = (c1 :> <<[type |-> "join", vec |-> {}]>> @@ c2 :> <<>>)
+/\ connected = (c1 :> TRUE @@ c2 :> FALSE)
+
+State 3: <Heartbeat(c1) line 122, col 3 to line 135, col 76 of module MarkSyncProtocol>
+/\ toServer = ( c1 :> <<[type |-> "join", vec |-> {}], [type |-> "join", vec |-> {}]>> @@
+  c2 :> <<>> )
+
+State 4: <ServerSyncReply(c1) line 169, col 3 to line 175, col 67 of module MarkSyncProtocol>
+/\ toServer = (c1 :> <<[type |-> "join", vec |-> {}]>> @@ c2 :> <<>>)
+/\ toClient = (c1 :> <<[type |-> "sync", ops |-> {}, ack |-> 0]>> @@ c2 :> <<>>)
+/\ joined = (c1 :> TRUE @@ c2 :> FALSE)
+
+State 5: <ClientReceive(c1) line 141, col 3 to line 146, col 62 of module MarkSyncProtocol>
+/\ ready = (c1 :> TRUE @@ c2 :> FALSE)
+/\ toClient = (c1 :> <<>> @@ c2 :> <<>>)
+
+State 6: <Edit(c1) line 89, col 3 to line 94, col 72 of module MarkSyncProtocol>
+/\ clock = (c1 :> 1 @@ c2 :> 0)
+/\ pending = (c1 :> {<<1, {<<c1, 1>>}>>} @@ c2 :> {})
+/\ known = (c1 :> {<<c1, 1>>} @@ c2 :> {} @@ "server" :> {})
+
+State 7: <ServerSyncReply(c1) line 169, col 3 to line 175, col 67 of module MarkSyncProtocol>
+/\ toServer = (c1 :> <<>> @@ c2 :> <<>>)
+/\ toClient = (c1 :> <<[type |-> "sync", ops |-> {}, ack |-> 0]>> @@ c2 :> <<>>)
+
+State 8: <ClientReceive(c1) line 141, col 3 to line 146, col 62 of module MarkSyncProtocol>
+/\ ready = (c1 :> TRUE @@ c2 :> FALSE)
+/\ clock = (c1 :> 1 @@ c2 :> 0)
+/\ pending = (c1 :> {} @@ c2 :> {})
+/\ toServer = (c1 :> <<>> @@ c2 :> <<>>)
+/\ toClient = (c1 :> <<>> @@ c2 :> <<>>)
+/\ revoked = (c1 :> FALSE @@ c2 :> FALSE)
+/\ joined = (c1 :> TRUE @@ c2 :> FALSE)
+/\ known = (c1 :> {<<c1, 1>>} @@ c2 :> {} @@ "server" :> {})
+/\ connected = (c1 :> TRUE @@ c2 :> FALSE)
+
+335 states generated, 122 distinct states found, 63 states left on queue.
+The depth of the complete state graph search is 8.
+Finished in 02s at (2026-12-09 12:28:42)
+Trace exploration spec path: <omitted>
