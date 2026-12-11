@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { accessStore } from './access.js';
 import * as Y from 'yjs';
+import { listPolls } from './poll-plugin.js';
 
 export interface User {
   id: number;
@@ -118,7 +119,17 @@ export function createStore(path: string) {
       const y = this.state(id);
       try {
         const before = Y.encodeStateAsUpdate(y);
+        // Any change inside the polls map, even one that leaves the values the
+        // same, means the client tried to write votes directly.
+        const touched = { votes: false };
+        y.getMap('polls').observeDeep(() => {
+          touched.votes = true;
+        });
         Y.applyUpdate(y, update);
+        if (touched.votes)
+          throw new Error(
+            'Votes can only be changed through the vote message.',
+          );
         const markdown = y.getText('markdown').toString();
         const state = Y.encodeStateAsUpdate(y);
         if (markdown.length > 100000 || state.length > 1500000)
@@ -132,6 +143,52 @@ export function createStore(path: string) {
         y.destroy();
       }
       return this.document(id)!;
+    },
+    /**
+     * Record one user's vote and return the Yjs update to broadcast, or null if
+     * the poll or option does not exist. Votes live in the shared document as
+     * polls -> pollId -> userId -> option, so a user can only ever hold one vote.
+     * Unlike apply(), this does not bump the document version.
+     */
+    vote(id: number, pollId: string, user: number, option: number) {
+      const doc = this.document(id);
+      if (!doc || doc.deleted_at) return null;
+      const poll = listPolls(doc.markdown).find((p) => p.id === pollId);
+      if (
+        !poll ||
+        !Number.isSafeInteger(option) ||
+        option < 0 ||
+        option >= poll.options.length
+      )
+        return null;
+      const y = this.state(id);
+      try {
+        const before = Y.encodeStateVector(y);
+        const key = String(user);
+        const polls = y.getMap<unknown>('polls');
+        const current = polls.get(pollId);
+        if (current instanceof Y.Map && current.get(key) === option)
+          return Y.encodeStateAsUpdate(y, before); // unchanged: nothing to store
+        y.transact(() => {
+          // A missing entry, or one that is not a Y.Map, starts a fresh map.
+          let votes =
+            current instanceof Y.Map ? (current as Y.Map<number>) : undefined;
+          if (!votes) {
+            votes = new Y.Map<number>();
+            polls.set(pollId, votes);
+          }
+          votes.set(key, option);
+        });
+        const state = Y.encodeStateAsUpdate(y);
+        if (state.length > 1500000)
+          throw new Error('Document collaboration limit exceeded.');
+        db.prepare(
+          'UPDATE documents SET y_state=? WHERE id=? AND deleted_at IS NULL',
+        ).run(state, id);
+        return Y.encodeStateAsUpdate(y, before);
+      } finally {
+        y.destroy();
+      }
     },
     save(id: number, title: string, markdown: string, version: number) {
       const y = this.state(id);

@@ -7,7 +7,7 @@ import { digest, tokenFrom } from './session.js';
 
 type PresenceStore = Pick<
   ReturnType<typeof createStore>,
-  'session' | 'document' | 'role' | 'state' | 'apply'
+  'session' | 'document' | 'role' | 'state' | 'apply' | 'vote'
 >;
 interface Connection {
   document?: number;
@@ -302,6 +302,45 @@ export function attachPresence(
             changed(member.document, ws, message.seq, update);
           } catch {
             ws.close(1008, 'Invalid update or document limit');
+          }
+        } else if (message?.type === 'vote' && member.document && member.live) {
+          if (!store.role('document', member.document, member.id)) {
+            ws.close(1008, 'Access removed');
+            return;
+          }
+          if (Date.now() - member.window > 10000) {
+            member.window = Date.now();
+            member.updates = 0;
+          }
+          if (++member.updates > 200) {
+            ws.close(1008, 'Too many updates');
+            return;
+          }
+          try {
+            // The voter is member.id from the session, never a value from the message.
+            const delta =
+              typeof message.pollId === 'string' &&
+              message.pollId.length <= 40 &&
+              Number.isSafeInteger(message.option)
+                ? store.vote(
+                    member.document,
+                    message.pollId,
+                    member.id,
+                    message.option,
+                  )
+                : null;
+            if (!delta) {
+              ws.send(
+                JSON.stringify({
+                  type: 'poll-error',
+                  error: 'That poll or option no longer exists.',
+                }),
+              );
+              return;
+            }
+            changed(member.document, ws, undefined, delta);
+          } catch {
+            ws.close(1008, 'Invalid vote or document limit');
           }
         } else if (message && message.type === 'ping') {
           ws.send(JSON.stringify({ type: 'pong' }));

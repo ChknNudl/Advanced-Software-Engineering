@@ -1,11 +1,12 @@
 import MarkdownIt from 'markdown-it';
 import sanitizeHtml from 'sanitize-html';
+import { pollPlugin } from './poll-plugin.js';
 // One parser, created once when the server starts.
 const parser = new MarkdownIt({
   html: true, // marked let raw HTML through; sanitize-html below still strips anything unsafe
   linkify: true, // turn bare URLs into links, like marked did
 });
-
+parser.use(pollPlugin);
 // marked turned ~~text~~ into <del>; markdown-it uses <s>. Keep the old output.
 parser.renderer.rules.s_open = () => '<del>';
 parser.renderer.rules.s_close = () => '</del>';
@@ -23,6 +24,9 @@ export function renderMarkdown(markdown: string): string {
       code: ['class'],
       span: ['class'],
       img: ['src', 'alt'],
+      div: ['class', 'data-poll-id'],
+      p: ['class'],
+      ol: ['class'],
     },
     allowedClasses: {
       span: [
@@ -39,6 +43,9 @@ export function renderMarkdown(markdown: string): string {
         'ms-ink-red',
         'ms-ink-purple',
       ],
+      div: ['poll'],
+      p: ['poll-question'],
+      ol: ['poll-options'],
     },
     allowedSchemes: ['http', 'https', 'mailto'],
     allowedSchemesByTag: { img: ['data'] },

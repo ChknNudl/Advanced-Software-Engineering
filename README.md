@@ -158,3 +158,16 @@ java -XX:+UseParallelGC -cp tla2tools.jar -Dtlc2.TLC.stopAfter=900 tlc2.TLC -wor
 ```
 
 Extra bounds are in `formal/cfg/`, and the logs of every run in the report are in `formal/logs/`. See the [plain-English protocol rules](formal/PROTOCOL-RULES.md), the [AI translation log](app/docs/TASK3-AI-LOG.md) and the [submission report](app/output/pdf/marksync-task3-report.pdf). To rebuild the PDF after new runs, use `python formal/report/build.py` (needs Edge or Chrome). The submission commit is tagged `task3`. Do not move the Task 1 or Task 2 tags.
+
+## Task 5: Semantic Auditor & Docker deployment
+
+MarkSync embeds a **Semantic Auditor** agent in the document editor (`#open-audit`) that inspects Markdown for exposed secrets/PII, missing ADR sections, and risky or non-inclusive wording using strict JSON Schema validation and idempotent Yjs CRDT injection.
+
+To run the containerised application from `app/`:
+
+```powershell
+cd app
+docker compose up -d --build
+```
+
+Visit **`http://localhost:3000`**. Optional `OPENAI_API_KEY` and `OPENAI_MODEL` variables can be set in the host shell before starting Compose without hardcoding secrets. See [Task 5 guide & Docker instructions](app/docs/TASK5.md), [Semantic Auditor contract](app/docs/TASK5-SEMANTIC-AUDITOR.md), and [Task 5 AI log](app/docs/TASK5-AI-LOG.md).

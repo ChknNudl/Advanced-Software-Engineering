@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { attachWritingTools, type AssistantConfig } from './writing-tools.js';
+import { attachSemanticAuditor } from './semantic-auditor.js';
 import { attachComments } from './comments.js';
 import { community } from './community.js';
 import express from 'express';
@@ -329,6 +330,17 @@ export function createApplication(
       key: process.env.OPENAI_API_KEY,
       model: process.env.OPENAI_MODEL,
     },
+  );
+  const assistantConfig = options.assistant ?? {
+    key: process.env.OPENAI_API_KEY,
+    model: process.env.OPENAI_MODEL,
+  };
+  attachSemanticAuditor(
+    app,
+    store,
+    (documentId, delta) =>
+      presence.changed(documentId, undefined, undefined, delta),
+    assistantConfig,
   );
   app.get('/api/documents/:id', (req, res) => {
     const doc = store.document(Number(req.params.id));
