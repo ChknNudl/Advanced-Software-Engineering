@@ -20,6 +20,8 @@ MarkSync is a collaborative Markdown document platform designed for individuals 
 - Read-only and editing permissions
 - Document and project sharing
 - Real-time collaborative editing using Yjs and WebSockets
+- Custom `:::poll` blocks with one changeable vote per signed-in user (Task 4)
+- Semantic Auditor AI agent with schema-validated output (Task 5)
 
 ## Technology Stack
 
@@ -88,6 +90,7 @@ The development server must remain running while using the application.
 Advanced-Software-Engineering/
 ├── .github/          # GitHub configuration
 ├── docs/adr/         # Group architectural decisions
+├── formal/           # Task 3: TLA+ model, configs and model-checker logs
 ├── app/
 │   ├── src/          # TypeScript backend
 │   ├── public/       # Web interface
@@ -110,13 +113,17 @@ For more information, see:
 - [Architecture](app/docs/ARCHITECTURE.md)
 - [Collaboration Guide](app/docs/COLLABORATION.md)
 - [ADR 001](docs/adr/)
+- [Poll block parser ADR](app/docs/adr/004-poll-block-parser.md) and [poll vote storage ADR](app/docs/adr/004-poll-vote-storage.md)
+- [Task 3 report](app/output/pdf/marksync-task3-report.pdf), [Task 4 report](app/output/pdf/marksync-task4-report.pdf)
 - [Task 1 Checklist](app/docs/TASK1-CHECKLIST.md)
 
 ## Deployment
 
-Task 1 is designed to run locally. Public cloud deployment is not required at this stage.
+MarkSync runs locally with `pnpm dev`, or in Docker with `docker compose up -d --build` from `app/` (see [Task 5](#task-5-semantic-auditor--docker-deployment)). Remote collaboration between computers requires a reachable server deployment, see the [deployment notes](app/docs/DEPLOYMENT.md).
 
-Remote collaboration between computers requires a reachable server deployment.
+## Submission tags
+
+Each assessed task is submitted as a Git tag on the final commit for that task: `task1`, `task2`, `task3`, `task4` and `task5`. Tags are never moved once submitted.
 
 ## Task 2: collaboration and chaos tests
 
@@ -158,6 +165,32 @@ java -XX:+UseParallelGC -cp tla2tools.jar -Dtlc2.TLC.stopAfter=900 tlc2.TLC -wor
 ```
 
 Extra bounds are in `formal/cfg/`, and the logs of every run in the report are in `formal/logs/`. See the [plain-English protocol rules](formal/PROTOCOL-RULES.md), the [AI translation log](app/docs/TASK3-AI-LOG.md) and the [submission report](app/output/pdf/marksync-task3-report.pdf). To rebuild the PDF after new runs, use `python formal/report/build.py` (needs Edge or Chrome). The submission commit is tagged `task3`. Do not move the Task 1 or Task 2 tags.
+
+## Task 4: custom `:::poll` block
+
+Documents can contain a poll, written as a custom block in the Markdown:
+
+```markdown
+:::poll "Which feature should we build next?"
+- Dark mode
+- PDF export
+- Comments
+:::
+```
+
+A poll has a question in double quotes (up to 200 characters) and 2 to 10 option lines starting with `- ` (up to 100 characters each). A block that does not follow this is shown as ordinary text.
+
+How it works:
+
+- **Parser:** `app/src/poll-plugin.ts` is a markdown-it block rule with a custom tokenizer. It produces a dedicated `pollBlock` token in the syntax tree, with no regular-expression text replacement. `app/src/markdown.ts` renders it as escaped, sanitised HTML.
+- **Widget:** `app/public/polls.js` turns each rendered poll into voting buttons with live counts. Users can change their vote at any time. Read-only users can vote too.
+- **Votes:** each user has one vote per poll, stored in a separate `polls` map in the Yjs document (poll id, then user id, then option) and **not** in the Markdown text. The server takes the user id from the signed-in session, and rejects any client update that writes to the votes map directly. Poll ids are derived from the question and options, so editing a poll starts a fresh vote.
+
+To try it, run `pnpm dev` from `app/`, open a document in edit mode, paste the example above, and vote from two browser windows signed in as different users.
+
+Tests: `app/test/poll-plugin.test.ts` (tokenizer and rendering), `app/test/poll-votes.test.ts` (vote storage rules) and `app/test/poll-sync.test.ts` (voting over real WebSockets). Run them with `pnpm test` from `app/`.
+
+See the [two-page Task 4 report](app/output/pdf/marksync-task4-report.pdf) on how the custom node is tokenized and added to the tree, and the ADRs [poll block parser](app/docs/adr/004-poll-block-parser.md) and [poll vote storage](app/docs/adr/004-poll-vote-storage.md). The submission commit is tagged `task4`.
 
 ## Task 5: Semantic Auditor & Docker deployment
 

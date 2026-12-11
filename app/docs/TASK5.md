@@ -65,6 +65,15 @@ docker compose down
 
 ---
 
+## Design Notes
+
+- **Compose file:** the stack is described in `app/compose.yaml`, which is the current default name for what older guides call `docker-compose.yml`. `docker compose up -d --build` reads it directly.
+- **Optional `.env` file:** instead of setting shell variables, copy `app/.env.example` to `app/.env` and fill in the values. Docker Compose reads it automatically, and Git ignores it, so keys are never committed.
+- **Database:** MarkSync uses SQLite, an embedded database that runs inside the application process, so there is no separate database server to containerise. Its file lives on the named Docker volume `marksync-data`, which keeps the data when the container is rebuilt or removed with `docker compose down`.
+- **Services:** the backend serves the built frontend files, so one container runs the frontend and backend together, with the database volume attached.
+
+---
+
 ## Implementation & Validation Summary
 
 - **Backend & Schema (`app/src/semantic-auditor.ts`):** Enforces structured JSON Schema output (`text.format` with `strict: true`), validates payloads with `validateAuditReport`, and applies idempotent Yjs CRDT injection.
